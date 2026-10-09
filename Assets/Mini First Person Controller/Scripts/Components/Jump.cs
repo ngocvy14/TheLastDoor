@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 public class Jump : MonoBehaviour
 {
@@ -20,10 +20,17 @@ public class Jump : MonoBehaviour
     {
         // Get rigidbody.
         rigidbody = GetComponent<Rigidbody>();
+        if (!climb) climb = GetComponent<Climb>();
     }
+
+    [SerializeField]
+    Climb climb;
 
     void LateUpdate()
     {
+        // Skip jumping if climbing
+        if (climb && climb.IsClimbing) return;
+
         // Jump when the Jump button is pressed and we are on the ground.
         if (Input.GetButtonDown("Jump") && (!groundCheck || groundCheck.isGrounded))
         {
