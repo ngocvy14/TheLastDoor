@@ -1,16 +1,357 @@
 using UnityEngine;
 
-public class NewMonoBehaviourScript : MonoBehaviour
+[DisallowMultipleComponent]
+public class Interactor : MonoBehaviour
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
+    [Header("Settings & Keybinds")]
+    [Tooltip("Khoảng cách tối đa để tương tác (mét).")]
+    public float interactDistance = 3.0f;
+
+    [Tooltip("Bán kính hỗ trợ ngắm (mét). Mặc định 0.05m (5cm) để bao trùm thoải mái toàn bộ thân và các góc cạnh của chìa khóa.")]
+    [Range(0f, 0.15f)]
+    public float aimAssistRadius = 0.05f;
+
+    [Tooltip("Phím bấm để nhặt vật phẩm / chìa khóa (mặc định F).")]
+    public KeyCode pickupKey = KeyCode.F;
+
+    [Tooltip("Phím bấm để tương tác với cửa, rương, cơ quan (mặc định E).")]
+    public KeyCode interactKey = KeyCode.E;
+
+    [Tooltip("LayerMask các vật thể có thể tương tác (mặc định tương tác mọi layer).")]
+    public LayerMask interactLayer = ~0;
+
+    // Tag-based detection đã bị loại bỏ để tránh lỗi "Tag is not defined".
+    // Hệ thống tự động nhận diện chìa khóa qua Component KeyItem hoặc tên đối tượng chứa "key".
+
+    [Header("References (Tự động nhận diện)")]
+    [Tooltip("Camera chính dùng để bắn Raycast từ tâm màn hình.")]
+    public Camera playerCamera;
+
+    [Tooltip("Túi đồ của người chơi.")]
+    public PlayerInventory inventory;
+
+    [Header("UI Canvas (Tùy chọn)")]
+    [Tooltip("Text UI hiển thị gợi ý (ví dụ: [F] Nhặt Chìa khóa).")]
+    public UnityEngine.UI.Text promptText;
+
+    [Tooltip("Text UI hiển thị thông báo phản hồi (ví dụ: Đã nhặt chìa khóa!).")]
+    public UnityEngine.UI.Text feedbackText;
+
+    [Header("OnGUI HUD Tự Động (Tiện lợi không cần Canvas)")]
+    [Tooltip("Tự động vẽ tâm ngắm và chữ gợi ý/thông báo lên màn hình nếu chưa gắn Canvas.")]
+    public bool useOnGui = true;
+
+    // Trạng thái hiện tại
+    private string currentPrompt = string.Empty;
+    private string currentFeedback = string.Empty;
+    private float feedbackTimer = 0f;
+
+    void Awake()
     {
-        
+        FindReferences();
     }
 
-    // Update is called once per frame
+    void Reset()
+    {
+        FindReferences();
+    }
+
+    void FindReferences()
+    {
+        if (playerCamera == null)
+        {
+            playerCamera = GetComponent<Camera>() 
+                           ?? GetComponentInChildren<Camera>() 
+                           ?? Camera.main 
+                           ?? FindFirstObjectByType<Camera>();
+        }
+
+        if (inventory == null)
+        {
+            inventory = GetComponent<PlayerInventory>() 
+                        ?? GetComponentInParent<PlayerInventory>() 
+                        ?? GetComponentInChildren<PlayerInventory>()
+                        ?? FindFirstObjectByType<PlayerInventory>();
+        }
+    }
+
     void Update()
     {
-        
+        currentPrompt = string.Empty;
+
+        // Tự động tìm lại Camera hoặc Inventory nếu chưa có
+        if (playerCamera == null)
+        {
+            playerCamera = GetComponent<Camera>() 
+                           ?? GetComponentInChildren<Camera>() 
+                           ?? Camera.main 
+                           ?? FindFirstObjectByType<Camera>();
+        }
+
+        if (inventory == null)
+        {
+            inventory = GetComponent<PlayerInventory>() 
+                        ?? GetComponentInParent<PlayerInventory>() 
+                        ?? GetComponentInChildren<PlayerInventory>()
+                        ?? FindFirstObjectByType<PlayerInventory>();
+        }
+
+        // Cập nhật bộ đếm thời gian thông báo
+        if (feedbackTimer > 0f)
+        {
+            feedbackTimer -= Time.deltaTime;
+            if (feedbackTimer <= 0f)
+            {
+                currentFeedback = string.Empty;
+            }
+        }
+
+        // Tạo tia Ray từ tâm màn hình Camera
+        Ray ray;
+        if (playerCamera != null)
+        {
+            ray = playerCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        }
+        else
+        {
+            ray = new Ray(transform.position, transform.forward);
+        }
+
+        KeyItem targetKeyItem = null;
+        DoorScript.Door targetDoor = null;
+        ChestInteraction targetChest = null;
+        RaycastHit targetHit = default;
+
+        // BƯỚC 1: Bắn tia RaycastAll từ tâm màn hình (tìm vật thể tương tác trên bề mặt bàn/sàn)
+        RaycastHit[] hits = Physics.RaycastAll(ray, interactDistance, interactLayer, QueryTriggerInteraction.Collide);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        foreach (var h in hits)
+        {
+            // ƯU TIÊN 1: Nhận diện chìa khóa theo Tag 'keyitem', Component hoặc Tên
+            if (IsKeyObject(h.transform))
+            {
+                targetKeyItem = h.transform.GetComponent<KeyItem>() 
+                                ?? h.transform.GetComponentInParent<KeyItem>() 
+                                ?? h.transform.GetComponentInChildren<KeyItem>()
+                                ?? h.transform.gameObject.AddComponent<KeyItem>();
+                targetHit = h;
+                break;
+            }
+
+            DoorScript.Door d = h.transform.GetComponent<DoorScript.Door>() 
+                               ?? h.transform.GetComponentInParent<DoorScript.Door>();
+            if (d != null)
+            {
+                targetDoor = d;
+                targetHit = h;
+                break;
+            }
+
+            ChestInteraction c = h.transform.GetComponent<ChestInteraction>() 
+                                 ?? h.transform.GetComponentInParent<ChestInteraction>();
+            if (c != null)
+            {
+                targetChest = c;
+                targetHit = h;
+                break;
+            }
+        }
+
+        // BƯỚC 2: Nếu tâm ngắm trúng vào lỗ tròn/khe hẹp của chìa khóa, dùng SphereCast nhỏ (5cm) hỗ trợ
+        if (targetKeyItem == null && targetDoor == null && targetChest == null && aimAssistRadius > 0.005f)
+        {
+            RaycastHit[] sphereHits = Physics.SphereCastAll(ray, aimAssistRadius, interactDistance, interactLayer, QueryTriggerInteraction.Collide);
+            System.Array.Sort(sphereHits, (a, b) => a.distance.CompareTo(b.distance));
+
+            foreach (var sh in sphereHits)
+            {
+                if (IsKeyObject(sh.transform))
+                {
+                    targetKeyItem = sh.transform.GetComponent<KeyItem>() 
+                                    ?? sh.transform.GetComponentInParent<KeyItem>() 
+                                    ?? sh.transform.GetComponentInChildren<KeyItem>()
+                                    ?? sh.transform.gameObject.AddComponent<KeyItem>();
+                    targetHit = sh;
+                    break;
+                }
+
+                DoorScript.Door d = sh.transform.GetComponent<DoorScript.Door>() 
+                                   ?? sh.transform.GetComponentInParent<DoorScript.Door>();
+                if (d != null)
+                {
+                    targetDoor = d;
+                    targetHit = sh;
+                    break;
+                }
+
+                ChestInteraction c = sh.transform.GetComponent<ChestInteraction>() 
+                                     ?? sh.transform.GetComponentInParent<ChestInteraction>();
+                if (c != null)
+                {
+                    targetChest = c;
+                    targetHit = sh;
+                    break;
+                }
+            }
+        }
+
+        // --- XỬ LÝ TƯƠNG TÁC ---
+
+        // 1. XỬ LÝ CHÌA KHÓA (Phím F)
+        if (targetKeyItem != null && targetKeyItem.pickupOnInteract)
+        {
+            currentPrompt = $"[{pickupKey}] Nhặt {targetKeyItem.keyName}";
+
+            if (Input.GetKeyDown(pickupKey))
+            {
+                targetKeyItem.Collect(inventory);
+                ShowFeedback($"Đã nhặt {targetKeyItem.keyName}!");
+            }
+        }
+        // 2. XỬ LÝ CỬA (Phím E)
+        else if (targetDoor != null)
+        {
+            bool isKnob = targetHit.transform != null && targetDoor.IsKnob(targetHit.transform);
+
+            // Kiểm tra chìa khóa theo nhiều ID (giống logic trong Door.Interact)
+            bool playerHasKey = inventory != null
+                && (inventory.HasKey(targetDoor.requiredKeyId)
+                    || inventory.HasKey("Key")
+                    || inventory.hasKey);
+
+            if (targetDoor.isLocked)
+            {
+                if (isKnob)
+                {
+                    // Người chơi đang nhìn vào ổ khóa → hiện prompt rõ ràng
+                    currentPrompt = playerHasKey
+                        ? $"[{interactKey}] Dùng chìa khóa mở cửa"
+                        : $"[{interactKey}] Ổ khóa (Cần chìa khóa)";
+                }
+                else if (targetDoor.requireKnobInteraction)
+                {
+                    // Cần phải nhìn vào đúng Knob
+                    currentPrompt = "Cửa đang khóa — Hãy nhìn vào ổ khóa (Knob)";
+                }
+                else
+                {
+                    currentPrompt = playerHasKey
+                        ? $"[{interactKey}] Dùng chìa khóa mở cửa"
+                        : "Cửa đang khóa (Cần chìa khóa)";
+                }
+            }
+            else
+            {
+                // Cửa đã mở khóa → mở / đóng bình thường
+                currentPrompt = targetDoor.open
+                    ? $"[{interactKey}] Đóng cửa"
+                    : $"[{interactKey}] Mở cửa";
+            }
+
+            if (Input.GetKeyDown(interactKey))
+            {
+                targetDoor.Interact(inventory, isKnob, out string msg);
+                ShowFeedback(msg);
+            }
+        }
+        // 3. XỬ LÝ RƯƠNG (Phím E)
+        else if (targetChest != null)
+        {
+            currentPrompt = $"[{interactKey}] Mở / Đóng rương";
+            if (Input.GetKeyDown(interactKey))
+            {
+                targetChest.ToggleChest();
+            }
+        }
+
+        // Cập nhật Text UI Canvas nếu có
+        if (promptText != null)
+        {
+            promptText.gameObject.SetActive(!string.IsNullOrEmpty(currentPrompt));
+            promptText.text = currentPrompt;
+        }
+
+        if (feedbackText != null)
+        {
+            feedbackText.gameObject.SetActive(!string.IsNullOrEmpty(currentFeedback));
+            feedbackText.text = currentFeedback;
+        }
+    }
+
+    public void ShowFeedback(string msg, float duration = 2.5f)
+    {
+        currentFeedback = msg;
+        feedbackTimer = duration;
+        Debug.Log($"[Interactor] {msg}");
+    }
+
+    void OnGUI()
+    {
+        if (!useOnGui) return;
+
+        float centerX = Screen.width * 0.5f;
+        float centerY = Screen.height * 0.5f;
+
+        // Vẽ tâm ngắm
+        GUIStyle crosshairStyle = new GUIStyle();
+        crosshairStyle.alignment = TextAnchor.MiddleCenter;
+        crosshairStyle.fontSize = 20;
+        crosshairStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
+        GUI.Label(new Rect(centerX - 10, centerY - 10, 20, 20), "+", crosshairStyle);
+
+        // Vẽ gợi ý tương tác (Prompt)
+        if (!string.IsNullOrEmpty(currentPrompt))
+        {
+            GUIStyle promptStyle = new GUIStyle();
+            promptStyle.alignment = TextAnchor.MiddleCenter;
+            promptStyle.fontSize = 20;
+            promptStyle.fontStyle = FontStyle.Bold;
+            promptStyle.normal.textColor = Color.yellow;
+
+            GUIStyle shadowStyle = new GUIStyle(promptStyle);
+            shadowStyle.normal.textColor = Color.black;
+            GUI.Label(new Rect(centerX - 249, centerY + 26, 500, 32), currentPrompt, shadowStyle);
+            GUI.Label(new Rect(centerX - 250, centerY + 25, 500, 32), currentPrompt, promptStyle);
+        }
+
+        // Vẽ thông báo phản hồi (Feedback)
+        if (!string.IsNullOrEmpty(currentFeedback))
+        {
+            GUIStyle feedbackStyle = new GUIStyle();
+            feedbackStyle.alignment = TextAnchor.MiddleCenter;
+            feedbackStyle.fontSize = 22;
+            feedbackStyle.fontStyle = FontStyle.Bold;
+            feedbackStyle.normal.textColor = currentFeedback.Contains("Đã") ? Color.green : new Color(1f, 0.4f, 0.4f);
+
+            GUIStyle shadowStyle = new GUIStyle(feedbackStyle);
+            shadowStyle.normal.textColor = Color.black;
+            GUI.Label(new Rect(centerX - 249, centerY - 84, 500, 35), currentFeedback, shadowStyle);
+            GUI.Label(new Rect(centerX - 250, centerY - 85, 500, 35), currentFeedback, feedbackStyle);
+        }
+    }
+
+    /// <summary>
+    /// Kiểm tra xem Transform có phải là vật phẩm chìa khóa không.
+    /// Nhận diện theo Component KeyItem hoặc tên GameObject chứa "key".
+    /// KHÔNG dùng CompareTag để tránh lỗi "Tag is not defined".
+    /// </summary>
+    public bool IsKeyObject(Transform t)
+    {
+        if (t == null) return false;
+
+        // 1. Kiểm tra Component KeyItem (ưu tiên cao nhất)
+        if (t.GetComponent<KeyItem>() != null
+            || t.GetComponentInParent<KeyItem>() != null
+            || t.GetComponentInChildren<KeyItem>() != null)
+            return true;
+
+        // 2. Kiểm tra Tên đối tượng hoặc tên root chứa "key" (không phân biệt hoa thường)
+        string objName  = t.name.ToLowerInvariant();
+        string rootName = (t.root != null) ? t.root.name.ToLowerInvariant() : string.Empty;
+        if (objName.Contains("key") || rootName.Contains("key"))
+            return true;
+
+        return false;
     }
 }

@@ -39,9 +39,17 @@ public class Climb : MonoBehaviour
     [Range(0.3f, 2.5f)]
     public float reachDistance = 1.2f;
 
-    [Tooltip("Thời gian hoàn thành một lần leo (giây). Càng nhỏ leo càng nhanh.")]
-    [Range(0.15f, 1f)]
-    public float climbDuration = 0.35f;
+    [Tooltip("Thời gian hoàn thành một lần leo (giây). Khuyên dùng từ 0.6s - 0.9s để có cảm giác leo thật nhất.")]
+    [Range(0.2f, 2.5f)]
+    public float climbDuration = 0.7f;
+
+    [Tooltip("Tỷ lệ thời gian kéo người lên theo chiều dọc (0.55 = 55% thời gian đầu kéo người lên, 45% thời gian sau bước chân tới).")]
+    [Range(0.3f, 0.8f)]
+    public float pullUpRatio = 0.55f;
+
+    [Tooltip("Độ nhấc người vượt qua mép vật cản (mét) trong lúc kéo lên để tạo cảm giác rướn người và tránh vấp mép.")]
+    [Range(0.0f, 0.25f)]
+    public float crestHeight = 0.08f;
 
     [Header("Layers & Debug")]
     [Tooltip("Layer của các vật cản có thể leo (mặc định kiểm tra mọi layer trừ Player/Ignore Raycast).")]
@@ -320,7 +328,8 @@ public class Climb : MonoBehaviour
             }
         }
 
-        targetPosition = landingPos;
+        float feetToPivotY = transform.position.y - feetPos.y;
+        targetPosition = new Vector3(landingPos.x, landingPos.y + feetToPivotY, landingPos.z);
         return true;
     }
 
@@ -362,22 +371,41 @@ public class Climb : MonoBehaviour
 
         Vector3 startPos = transform.position;
 
-        // Điểm uốn cong (Control Point): nhấc người lên trên mép ghế trước khi đặt chân xuống
-        float peakY = Mathf.Max(startPos.y, targetPosition.y) + 0.12f;
-        Vector3 controlPoint = new Vector3(startPos.x, peakY, startPos.z);
+        // Phân chia 2 giai đoạn chuyển động:
+        // Giai đoạn 1: Kéo người lên theo phương thẳng đứng sát mép vật cản (Pull Up)
+        // Giai đoạn 2: Bước chân chồm lên bề mặt và tiếp đất ổn định (Step Onto Surface)
+        float phase1Duration = Mathf.Max(0.02f, climbDuration * pullUpRatio);
+        float phase2Duration = Mathf.Max(0.02f, climbDuration * (1f - pullUpRatio));
 
+        // Điểm chuyển tiếp (Midpoint):
+        // Trục Y: nhấc người lên ngang mặt bục + crestHeight
+        float peakY = Mathf.Max(startPos.y, targetPosition.y) + crestHeight;
+
+        // Trục XZ: người áp sát mép (tiến khoảng 25% cự ly ngang tới điểm đích)
+        Vector3 startHorizontal = new Vector3(startPos.x, 0f, startPos.z);
+        Vector3 targetHorizontal = new Vector3(targetPosition.x, 0f, targetPosition.z);
+        Vector3 midHorizontal = Vector3.Lerp(startHorizontal, targetHorizontal, 0.25f);
+        Vector3 midPos = new Vector3(midHorizontal.x, peakY, midHorizontal.z);
+
+        // --- GIAI ĐOẠN 1: KÉO NGƯỜI LÊN (PULL UP) ---
         float elapsed = 0f;
-        while (elapsed < climbDuration)
+        while (elapsed < phase1Duration)
         {
-            float t = elapsed / climbDuration;
-            float smoothT = Mathf.SmoothStep(0f, 1f, t);
+            float t = elapsed / phase1Duration;
+            float smooth = Mathf.SmoothStep(0f, 1f, t);
+            transform.position = Vector3.Lerp(startPos, midPos, smooth);
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+        transform.position = midPos;
 
-            // Đường cong Quadratic Bezier uốn cong tự nhiên lên mặt ghế
-            Vector3 currentPos = (1f - smoothT) * (1f - smoothT) * startPos
-                                 + 2f * (1f - smoothT) * smoothT * controlPoint
-                                 + smoothT * smoothT * targetPosition;
-
-            transform.position = currentPos;
+        // --- GIAI ĐOẠN 2: BƯỚC / CHỒM LÊN BỀ MẶT (STEP OVER) ---
+        elapsed = 0f;
+        while (elapsed < phase2Duration)
+        {
+            float t = elapsed / phase2Duration;
+            float smooth = Mathf.SmoothStep(0f, 1f, t);
+            transform.position = Vector3.Lerp(midPos, targetPosition, smooth);
             elapsed += Time.deltaTime;
             yield return null;
         }
