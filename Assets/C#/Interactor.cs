@@ -232,7 +232,7 @@ public class Interactor : MonoBehaviour
                 else if (targetDoor.requireKnobInteraction)
                 {
                     // Cần phải nhìn vào đúng Knob
-                    currentPrompt = "Cửa đang khóa — Hãy nhìn vào ổ khóa (Knob)";
+                    currentPrompt = "Cửa đang khóa";
                 }
                 else
                 {
@@ -243,9 +243,9 @@ public class Interactor : MonoBehaviour
             }
             else
             {
-                // Cửa đã mở khóa → mở / đóng bình thường
+                // Cửa đã mở khóa → chỉ cho mở, không cho đóng
                 currentPrompt = targetDoor.open
-                    ? $"[{interactKey}] Đóng cửa"
+                    ? ""
                     : $"[{interactKey}] Mở cửa";
             }
 

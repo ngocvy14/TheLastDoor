@@ -12,10 +12,10 @@ namespace DoorScript
         public bool open = false;
 
         [Tooltip("Tốc độ xoay mở/đóng cửa.")]
-        public float smooth = 1.0f;
+        public float smooth = 0.3f;
 
         [Tooltip("Góc xoay khi cửa mở (độ).")]
-        public float DoorOpenAngle = -90.0f;
+        public float DoorOpenAngle = 90.0f;
 
         [Tooltip("Góc xoay khi cửa đóng (độ).")]
         public float DoorCloseAngle = 0.0f;
@@ -103,15 +103,18 @@ namespace DoorScript
         }
 
         /// <summary>
-        /// Mở hoặc đóng cửa thông thường
+        /// Chỉ mở cửa (không cho đóng lại)
         /// </summary>
         public void OpenDoor()
         {
-            open = !open;
-            if (asource != null)
+            if (!open)
             {
-                asource.clip = open ? openDoor : closeDoor;
-                asource.Play();
+                open = true;
+                if (asource != null && openDoor != null)
+                {
+                    asource.clip = openDoor;
+                    asource.Play();
+                }
             }
         }
 
@@ -136,7 +139,7 @@ namespace DoorScript
                 // Nếu bắt buộc phải tương tác vào Knob mà người chơi lại bấm vào chỗ khác trên cánh cửa
                 if (requireKnobInteraction && !isHittingKnob)
                 {
-                    message = "Cửa đang bị khóa! Hãy tương tác vào ổ khóa (Knob).";
+                    message = "Cửa đang bị khóa!";
                     return false;
                 }
 
@@ -176,9 +179,15 @@ namespace DoorScript
             }
             else
             {
-                // Cửa đã mở khóa -> Mở / Đóng bình thường
+                // Cửa đã mở khóa -> Chỉ cho phép mở, không cho đóng
+                if (open)
+                {
+                    message = "Cửa đã mở rồi.";
+                    return false;
+                }
+
                 OpenDoor();
-                message = open ? "Đã mở cửa." : "Đã đóng cửa.";
+                message = "Đã mở cửa.";
                 return true;
             }
         }
