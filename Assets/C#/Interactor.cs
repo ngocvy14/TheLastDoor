@@ -45,10 +45,13 @@ public class Interactor : MonoBehaviour
     private string currentPrompt = string.Empty;
     private string currentFeedback = string.Empty;
     private float feedbackTimer = 0f;
+    private CoasterSlot[] coasterSlots = System.Array.Empty<CoasterSlot>();
+    private GameObject heldPuzzle;
 
     void Awake()
     {
         FindReferences();
+        coasterSlots = FindObjectsByType<CoasterSlot>(FindObjectsSortMode.None);
     }
 
     void Reset()
@@ -120,6 +123,8 @@ public class Interactor : MonoBehaviour
         KeyItem targetKeyItem = null;
         DoorScript.Door targetDoor = null;
         ChestInteraction targetChest = null;
+        CoasterSlot targetPuzzleSlot = null;
+        CoasterSlot targetCoasterSlot = null;
         RaycastHit targetHit = default;
 
         // BƯỚC 1: Bắn tia RaycastAll từ tâm màn hình (tìm vật thể tương tác trên bề mặt bàn/sàn)
@@ -135,6 +140,14 @@ public class Interactor : MonoBehaviour
                                 ?? h.transform.GetComponentInParent<KeyItem>() 
                                 ?? h.transform.GetComponentInChildren<KeyItem>()
                                 ?? h.transform.gameObject.AddComponent<KeyItem>();
+                targetHit = h;
+                break;
+            }
+
+            CoasterSlot puzzleSlot = heldPuzzle == null ? FindPuzzleSlot(h.transform) : null;
+            if (puzzleSlot != null)
+            {
+                targetPuzzleSlot = puzzleSlot;
                 targetHit = h;
                 break;
             }
@@ -156,10 +169,20 @@ public class Interactor : MonoBehaviour
                 targetHit = h;
                 break;
             }
+
+            CoasterSlot coasterSlot = h.transform.GetComponent<CoasterSlot>()
+                                      ?? h.transform.GetComponentInParent<CoasterSlot>();
+            if (coasterSlot != null)
+            {
+                targetCoasterSlot = coasterSlot;
+                targetHit = h;
+                break;
+            }
         }
 
         // BƯỚC 2: Nếu tâm ngắm trúng vào lỗ tròn/khe hẹp của chìa khóa, dùng SphereCast nhỏ (5cm) hỗ trợ
-        if (targetKeyItem == null && targetDoor == null && targetChest == null && aimAssistRadius > 0.005f)
+        if (targetKeyItem == null && targetPuzzleSlot == null && targetDoor == null
+            && targetChest == null && targetCoasterSlot == null && aimAssistRadius > 0.005f)
         {
             RaycastHit[] sphereHits = Physics.SphereCastAll(ray, aimAssistRadius, interactDistance, interactLayer, QueryTriggerInteraction.Collide);
             System.Array.Sort(sphereHits, (a, b) => a.distance.CompareTo(b.distance));
@@ -172,6 +195,14 @@ public class Interactor : MonoBehaviour
                                     ?? sh.transform.GetComponentInParent<KeyItem>() 
                                     ?? sh.transform.GetComponentInChildren<KeyItem>()
                                     ?? sh.transform.gameObject.AddComponent<KeyItem>();
+                    targetHit = sh;
+                    break;
+                }
+
+                CoasterSlot puzzleSlot = heldPuzzle == null ? FindPuzzleSlot(sh.transform) : null;
+                if (puzzleSlot != null)
+                {
+                    targetPuzzleSlot = puzzleSlot;
                     targetHit = sh;
                     break;
                 }
@@ -193,6 +224,15 @@ public class Interactor : MonoBehaviour
                     targetHit = sh;
                     break;
                 }
+
+                CoasterSlot coasterSlot = sh.transform.GetComponent<CoasterSlot>()
+                                          ?? sh.transform.GetComponentInParent<CoasterSlot>();
+                if (coasterSlot != null)
+                {
+                    targetCoasterSlot = coasterSlot;
+                    targetHit = sh;
+                    break;
+                }
             }
         }
 
@@ -207,6 +247,31 @@ public class Interactor : MonoBehaviour
             {
                 targetKeyItem.Collect(inventory);
                 ShowFeedback($"Đã nhặt {targetKeyItem.keyName}!");
+            }
+        }
+        // Nhặt puzzle được gán cho coaster bằng phím F.
+        else if (targetPuzzleSlot != null && heldPuzzle == null)
+        {
+            currentPrompt = $"[{pickupKey}] để nhặt vật phẩm";
+
+            if (Input.GetKeyDown(pickupKey))
+            {
+                heldPuzzle = targetPuzzleSlot.requiredPuzzle;
+                heldPuzzle.SetActive(false);
+                ShowFeedback("Đã nhặt vật phẩm!");
+            }
+        }
+        // Đặt puzzle vào đúng coaster bằng phím E.
+        else if (targetCoasterSlot != null && heldPuzzle != null
+                 && targetCoasterSlot.CanPlacePuzzle(heldPuzzle))
+        {
+            currentPrompt = $"[{interactKey}] để đặt vật phẩm";
+
+            if (Input.GetKeyDown(interactKey)
+                && targetCoasterSlot.TryPlacePuzzle(heldPuzzle))
+            {
+                heldPuzzle = null;
+                ShowFeedback("Đã đặt vật phẩm!");
             }
         }
         // 2. XỬ LÝ CỬA (Phím E)
@@ -277,6 +342,25 @@ public class Interactor : MonoBehaviour
             feedbackText.gameObject.SetActive(!string.IsNullOrEmpty(currentFeedback));
             feedbackText.text = currentFeedback;
         }
+    }
+
+    private CoasterSlot FindPuzzleSlot(Transform target)
+    {
+        foreach (CoasterSlot slot in coasterSlots)
+        {
+            if (slot == null || slot.requiredPuzzle == null || slot.IsCorrectPuzzlePlaced())
+            {
+                continue;
+            }
+
+            Transform puzzleTransform = slot.requiredPuzzle.transform;
+            if (target == puzzleTransform || target.IsChildOf(puzzleTransform))
+            {
+                return slot;
+            }
+        }
+
+        return null;
     }
 
     public void ShowFeedback(string msg, float duration = 2.5f)
