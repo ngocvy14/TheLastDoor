@@ -1,8 +1,5 @@
 using UnityEngine;
 
-/// <summary>
-/// Component tùy chọn gắn trực tiếp lên Door hoặc Knob để tương tác khi người chơi đứng lại gần
-/// </summary>
 public class DoorInteraction : MonoBehaviour
 {
     [Header("Door Reference")]
@@ -24,9 +21,6 @@ public class DoorInteraction : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Gọi hàm này để mở/khóa cửa với người chơi chỉ định
-    /// </summary>
     public bool TryInteract(PlayerInventory player, out string message)
     {
         if (targetDoor == null)
