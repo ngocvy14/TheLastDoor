@@ -47,6 +47,7 @@ public class Interactor : MonoBehaviour
     private float feedbackTimer = 0f;
     private CoasterSlot[] coasterSlots = System.Array.Empty<CoasterSlot>();
     private GameObject heldPuzzle;
+    private DragAnimationDrawer activeDraggingDrawer = null;
 
     void Awake()
     {
@@ -109,224 +110,270 @@ public class Interactor : MonoBehaviour
             }
         }
 
-        // Tạo tia Ray từ tâm màn hình Camera
-        Ray ray;
-        if (playerCamera != null)
+        // ƯU TIÊN 0: Nếu đang giữ chuột kéo ngăn kéo, tiếp tục xử lý kéo ngăn kéo
+        if (activeDraggingDrawer != null && activeDraggingDrawer.IsDragging)
         {
-            ray = playerCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            activeDraggingDrawer.UpdateDrag();
+            currentPrompt = activeDraggingDrawer.promptText;
+
+            if (!activeDraggingDrawer.IsDragging)
+            {
+                activeDraggingDrawer = null;
+            }
         }
         else
         {
-            ray = new Ray(transform.position, transform.forward);
-        }
-
-        KeyItem targetKeyItem = null;
-        DoorScript.Door targetDoor = null;
-        ChestInteraction targetChest = null;
-        CoasterSlot targetPuzzleSlot = null;
-        CoasterSlot targetCoasterSlot = null;
-        RaycastHit targetHit = default;
-
-        // BƯỚC 1: Bắn tia RaycastAll từ tâm màn hình (tìm vật thể tương tác trên bề mặt bàn/sàn)
-        RaycastHit[] hits = Physics.RaycastAll(ray, interactDistance, interactLayer, QueryTriggerInteraction.Collide);
-        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-
-        foreach (var h in hits)
-        {
-            // ƯU TIÊN 1: Nhận diện chìa khóa theo Tag 'keyitem', Component hoặc Tên
-            if (IsKeyObject(h.transform))
+            // Tạo tia Ray từ tâm màn hình Camera
+            Ray ray;
+            if (playerCamera != null)
             {
-                targetKeyItem = h.transform.GetComponent<KeyItem>() 
-                                ?? h.transform.GetComponentInParent<KeyItem>() 
-                                ?? h.transform.GetComponentInChildren<KeyItem>()
-                                ?? h.transform.gameObject.AddComponent<KeyItem>();
-                targetHit = h;
-                break;
-            }
-
-            CoasterSlot puzzleSlot = heldPuzzle == null ? FindPuzzleSlot(h.transform) : null;
-            if (puzzleSlot != null)
-            {
-                targetPuzzleSlot = puzzleSlot;
-                targetHit = h;
-                break;
-            }
-
-            DoorScript.Door d = h.transform.GetComponent<DoorScript.Door>() 
-                               ?? h.transform.GetComponentInParent<DoorScript.Door>();
-            if (d != null)
-            {
-                targetDoor = d;
-                targetHit = h;
-                break;
-            }
-
-            ChestInteraction c = h.transform.GetComponent<ChestInteraction>() 
-                                 ?? h.transform.GetComponentInParent<ChestInteraction>();
-            if (c != null)
-            {
-                targetChest = c;
-                targetHit = h;
-                break;
-            }
-
-            CoasterSlot coasterSlot = h.transform.GetComponent<CoasterSlot>()
-                                      ?? h.transform.GetComponentInParent<CoasterSlot>();
-            if (coasterSlot != null)
-            {
-                targetCoasterSlot = coasterSlot;
-                targetHit = h;
-                break;
-            }
-        }
-
-        // BƯỚC 2: Nếu tâm ngắm trúng vào lỗ tròn/khe hẹp của chìa khóa, dùng SphereCast nhỏ (5cm) hỗ trợ
-        if (targetKeyItem == null && targetPuzzleSlot == null && targetDoor == null
-            && targetChest == null && targetCoasterSlot == null && aimAssistRadius > 0.005f)
-        {
-            RaycastHit[] sphereHits = Physics.SphereCastAll(ray, aimAssistRadius, interactDistance, interactLayer, QueryTriggerInteraction.Collide);
-            System.Array.Sort(sphereHits, (a, b) => a.distance.CompareTo(b.distance));
-
-            foreach (var sh in sphereHits)
-            {
-                if (IsKeyObject(sh.transform))
-                {
-                    targetKeyItem = sh.transform.GetComponent<KeyItem>() 
-                                    ?? sh.transform.GetComponentInParent<KeyItem>() 
-                                    ?? sh.transform.GetComponentInChildren<KeyItem>()
-                                    ?? sh.transform.gameObject.AddComponent<KeyItem>();
-                    targetHit = sh;
-                    break;
-                }
-
-                CoasterSlot puzzleSlot = heldPuzzle == null ? FindPuzzleSlot(sh.transform) : null;
-                if (puzzleSlot != null)
-                {
-                    targetPuzzleSlot = puzzleSlot;
-                    targetHit = sh;
-                    break;
-                }
-
-                DoorScript.Door d = sh.transform.GetComponent<DoorScript.Door>() 
-                                   ?? sh.transform.GetComponentInParent<DoorScript.Door>();
-                if (d != null)
-                {
-                    targetDoor = d;
-                    targetHit = sh;
-                    break;
-                }
-
-                ChestInteraction c = sh.transform.GetComponent<ChestInteraction>() 
-                                     ?? sh.transform.GetComponentInParent<ChestInteraction>();
-                if (c != null)
-                {
-                    targetChest = c;
-                    targetHit = sh;
-                    break;
-                }
-
-                CoasterSlot coasterSlot = sh.transform.GetComponent<CoasterSlot>()
-                                          ?? sh.transform.GetComponentInParent<CoasterSlot>();
-                if (coasterSlot != null)
-                {
-                    targetCoasterSlot = coasterSlot;
-                    targetHit = sh;
-                    break;
-                }
-            }
-        }
-
-        // --- XỬ LÝ TƯƠNG TÁC ---
-
-        // 1. XỬ LÝ CHÌA KHÓA (Phím F)
-        if (targetKeyItem != null && targetKeyItem.pickupOnInteract)
-        {
-            currentPrompt = $"[{pickupKey}] Nhặt {targetKeyItem.keyName}";
-
-            if (Input.GetKeyDown(pickupKey))
-            {
-                targetKeyItem.Collect(inventory);
-                ShowFeedback($"Đã nhặt {targetKeyItem.keyName}!");
-            }
-        }
-        // Nhặt puzzle được gán cho coaster bằng phím F.
-        else if (targetPuzzleSlot != null && heldPuzzle == null)
-        {
-            currentPrompt = $"[{pickupKey}] để nhặt vật phẩm";
-
-            if (Input.GetKeyDown(pickupKey))
-            {
-                heldPuzzle = targetPuzzleSlot.requiredPuzzle;
-                heldPuzzle.SetActive(false);
-                ShowFeedback("Đã nhặt vật phẩm!");
-            }
-        }
-        // Đặt puzzle vào đúng coaster bằng phím E.
-        else if (targetCoasterSlot != null && heldPuzzle != null
-                 && targetCoasterSlot.CanPlacePuzzle(heldPuzzle))
-        {
-            currentPrompt = $"[{interactKey}] để đặt vật phẩm";
-
-            if (Input.GetKeyDown(interactKey)
-                && targetCoasterSlot.TryPlacePuzzle(heldPuzzle))
-            {
-                heldPuzzle = null;
-                ShowFeedback("Đã đặt vật phẩm!");
-            }
-        }
-        // 2. XỬ LÝ CỬA (Phím E)
-        else if (targetDoor != null)
-        {
-            bool isKnob = targetHit.transform != null && targetDoor.IsKnob(targetHit.transform);
-
-            // Kiểm tra chìa khóa theo nhiều ID (giống logic trong Door.Interact)
-            bool playerHasKey = inventory != null
-                && (inventory.HasKey(targetDoor.requiredKeyId)
-                    || inventory.HasKey("Key")
-                    || inventory.hasKey);
-
-            if (targetDoor.isLocked)
-            {
-                if (isKnob)
-                {
-                    // Người chơi đang nhìn vào ổ khóa → hiện prompt rõ ràng
-                    currentPrompt = playerHasKey
-                        ? $"[{interactKey}] Dùng chìa khóa mở cửa"
-                        : $"[{interactKey}] Ổ khóa (Cần chìa khóa)";
-                }
-                else if (targetDoor.requireKnobInteraction)
-                {
-                    // Cần phải nhìn vào đúng Knob
-                    currentPrompt = "Cửa đang khóa";
-                }
-                else
-                {
-                    currentPrompt = playerHasKey
-                        ? $"[{interactKey}] Dùng chìa khóa mở cửa"
-                        : "Cửa đang khóa (Cần chìa khóa)";
-                }
+                ray = playerCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             }
             else
             {
-                // Cửa đã mở khóa → chỉ cho mở, không cho đóng
-                currentPrompt = targetDoor.open
-                    ? ""
-                    : $"[{interactKey}] Mở cửa";
+                ray = new Ray(transform.position, transform.forward);
             }
 
-            if (Input.GetKeyDown(interactKey))
+            KeyItem targetKeyItem = null;
+            DoorScript.Door targetDoor = null;
+            ChestInteraction targetChest = null;
+            CoasterSlot targetPuzzleSlot = null;
+            CoasterSlot targetCoasterSlot = null;
+            DragAnimationDrawer targetDrawer = null;
+            RaycastHit targetHit = default;
+
+            // BƯỚC 1: Bắn tia RaycastAll từ tâm màn hình (tìm vật thể tương tác trên bề mặt bàn/sàn)
+            RaycastHit[] hits = Physics.RaycastAll(ray, interactDistance, interactLayer, QueryTriggerInteraction.Collide);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+            foreach (var h in hits)
             {
-                targetDoor.Interact(inventory, isKnob, out string msg);
-                ShowFeedback(msg);
+                // ƯU TIÊN 1: Nhận diện chìa khóa theo Tag 'keyitem', Component hoặc Tên
+                if (IsKeyObject(h.transform))
+                {
+                    targetKeyItem = h.transform.GetComponent<KeyItem>() 
+                                    ?? h.transform.GetComponentInParent<KeyItem>() 
+                                    ?? h.transform.GetComponentInChildren<KeyItem>()
+                                    ?? h.transform.gameObject.AddComponent<KeyItem>();
+                    targetHit = h;
+                    break;
+                }
+
+                CoasterSlot puzzleSlot = heldPuzzle == null ? FindPuzzleSlot(h.transform) : null;
+                if (puzzleSlot != null)
+                {
+                    targetPuzzleSlot = puzzleSlot;
+                    targetHit = h;
+                    break;
+                }
+
+                DoorScript.Door d = h.transform.GetComponent<DoorScript.Door>() 
+                                   ?? h.transform.GetComponentInParent<DoorScript.Door>();
+                if (d != null)
+                {
+                    targetDoor = d;
+                    targetHit = h;
+                    break;
+                }
+
+                ChestInteraction c = h.transform.GetComponent<ChestInteraction>() 
+                                     ?? h.transform.GetComponentInParent<ChestInteraction>();
+                if (c != null)
+                {
+                    targetChest = c;
+                    targetHit = h;
+                    break;
+                }
+
+                CoasterSlot coasterSlot = h.transform.GetComponent<CoasterSlot>()
+                                          ?? h.transform.GetComponentInParent<CoasterSlot>();
+                if (coasterSlot != null)
+                {
+                    targetCoasterSlot = coasterSlot;
+                    targetHit = h;
+                    break;
+                }
+
+                DragAnimationDrawer drawer = h.transform.GetComponent<DragAnimationDrawer>() 
+                                             ?? h.transform.GetComponentInParent<DragAnimationDrawer>();
+                if (drawer != null)
+                {
+                    targetDrawer = drawer;
+                    targetHit = h;
+                    break;
+                }
             }
-        }
-        // 3. XỬ LÝ RƯƠNG (Phím E)
-        else if (targetChest != null)
-        {
-            currentPrompt = $"[{interactKey}] Mở / Đóng rương";
-            if (Input.GetKeyDown(interactKey))
+
+            // BƯỚC 2: Nếu tâm ngắm trúng vào lỗ tròn/khe hẹp của chìa khóa, dùng SphereCast nhỏ (5cm) hỗ trợ
+            if (targetKeyItem == null && targetPuzzleSlot == null && targetDoor == null
+                && targetChest == null && targetCoasterSlot == null && targetDrawer == null && aimAssistRadius > 0.005f)
             {
-                targetChest.ToggleChest();
+                RaycastHit[] sphereHits = Physics.SphereCastAll(ray, aimAssistRadius, interactDistance, interactLayer, QueryTriggerInteraction.Collide);
+                System.Array.Sort(sphereHits, (a, b) => a.distance.CompareTo(b.distance));
+
+                foreach (var sh in sphereHits)
+                {
+                    if (IsKeyObject(sh.transform))
+                    {
+                        targetKeyItem = sh.transform.GetComponent<KeyItem>() 
+                                        ?? sh.transform.GetComponentInParent<KeyItem>() 
+                                        ?? sh.transform.GetComponentInChildren<KeyItem>()
+                                        ?? sh.transform.gameObject.AddComponent<KeyItem>();
+                        targetHit = sh;
+                        break;
+                    }
+
+                    CoasterSlot puzzleSlot = heldPuzzle == null ? FindPuzzleSlot(sh.transform) : null;
+                    if (puzzleSlot != null)
+                    {
+                        targetPuzzleSlot = puzzleSlot;
+                        targetHit = sh;
+                        break;
+                    }
+
+                    DoorScript.Door d = sh.transform.GetComponent<DoorScript.Door>() 
+                                       ?? sh.transform.GetComponentInParent<DoorScript.Door>();
+                    if (d != null)
+                    {
+                        targetDoor = d;
+                        targetHit = sh;
+                        break;
+                    }
+
+                    ChestInteraction c = sh.transform.GetComponent<ChestInteraction>() 
+                                         ?? sh.transform.GetComponentInParent<ChestInteraction>();
+                    if (c != null)
+                    {
+                        targetChest = c;
+                        targetHit = sh;
+                        break;
+                    }
+
+                    CoasterSlot coasterSlot = sh.transform.GetComponent<CoasterSlot>()
+                                              ?? sh.transform.GetComponentInParent<CoasterSlot>();
+                    if (coasterSlot != null)
+                    {
+                        targetCoasterSlot = coasterSlot;
+                        targetHit = sh;
+                        break;
+                    }
+
+                    DragAnimationDrawer drawer = sh.transform.GetComponent<DragAnimationDrawer>() 
+                                                 ?? sh.transform.GetComponentInParent<DragAnimationDrawer>();
+                    if (drawer != null)
+                    {
+                        targetDrawer = drawer;
+                        targetHit = sh;
+                        break;
+                    }
+                }
+            }
+
+            // --- XỬ LÝ TƯƠNG TÁC ---
+
+            // 1. XỬ LÝ CHÌA KHÓA (Phím F)
+            if (targetKeyItem != null && targetKeyItem.pickupOnInteract)
+            {
+                currentPrompt = $"[{pickupKey}] Nhặt {targetKeyItem.keyName}";
+
+                if (Input.GetKeyDown(pickupKey))
+                {
+                    targetKeyItem.Collect(inventory);
+                    ShowFeedback($"Đã nhặt {targetKeyItem.keyName}!");
+                }
+            }
+            // Nhặt puzzle được gán cho coaster bằng phím F.
+            else if (targetPuzzleSlot != null && heldPuzzle == null)
+            {
+                currentPrompt = $"[{pickupKey}] để nhặt vật phẩm";
+
+                if (Input.GetKeyDown(pickupKey))
+                {
+                    heldPuzzle = targetPuzzleSlot.requiredPuzzle;
+                    heldPuzzle.SetActive(false);
+                    ShowFeedback("Đã nhặt vật phẩm!");
+                }
+            }
+            // Đặt puzzle vào đúng coaster bằng phím E.
+            else if (targetCoasterSlot != null && heldPuzzle != null
+                     && targetCoasterSlot.CanPlacePuzzle(heldPuzzle))
+            {
+                currentPrompt = $"[{interactKey}] để đặt vật phẩm";
+
+                if (Input.GetKeyDown(interactKey)
+                    && targetCoasterSlot.TryPlacePuzzle(heldPuzzle))
+                {
+                    heldPuzzle = null;
+                    ShowFeedback("Đã đặt vật phẩm!");
+                }
+            }
+            // 2. XỬ LÝ CỬA (Phím E)
+            else if (targetDoor != null)
+            {
+                bool isKnob = targetHit.transform != null && targetDoor.IsKnob(targetHit.transform);
+
+                // Kiểm tra chìa khóa theo nhiều ID (giống logic trong Door.Interact)
+                bool playerHasKey = inventory != null
+                    && (inventory.HasKey(targetDoor.requiredKeyId)
+                        || inventory.HasKey("Key")
+                        || inventory.hasKey);
+
+                if (targetDoor.isLocked)
+                {
+                    if (isKnob)
+                    {
+                        // Người chơi đang nhìn vào ổ khóa → hiện prompt rõ ràng
+                        currentPrompt = playerHasKey
+                            ? $"[{interactKey}] Dùng chìa khóa mở cửa"
+                            : $"[{interactKey}] Ổ khóa (Cần chìa khóa)";
+                    }
+                    else if (targetDoor.requireKnobInteraction)
+                    {
+                        // Cần phải nhìn vào đúng Knob
+                        currentPrompt = "Cửa đang khóa";
+                    }
+                    else
+                    {
+                        currentPrompt = playerHasKey
+                            ? $"[{interactKey}] Dùng chìa khóa mở cửa"
+                            : "Cửa đang khóa (Cần chìa khóa)";
+                    }
+                }
+                else
+                {
+                    // Cửa đã mở khóa → chỉ cho mở, không cho đóng
+                    currentPrompt = targetDoor.open
+                        ? ""
+                        : $"[{interactKey}] Mở cửa";
+                }
+
+                if (Input.GetKeyDown(interactKey))
+                {
+                    targetDoor.Interact(inventory, isKnob, out string msg);
+                    ShowFeedback(msg);
+                }
+            }
+            // 3. XỬ LÝ RƯƠNG (Phím E)
+            else if (targetChest != null)
+            {
+                currentPrompt = $"[{interactKey}] Mở / Đóng rương";
+                if (Input.GetKeyDown(interactKey))
+                {
+                    targetChest.ToggleChest();
+                }
+            }
+            // 4. XỬ LÝ NGĂN KÉO (DragAnimationDrawer - Nhấn và rê chuột trái)
+            else if (targetDrawer != null)
+            {
+                currentPrompt = targetDrawer.promptText;
+
+                if (Input.GetMouseButtonDown(0))
+                {
+                    if (targetDrawer.TryStartDrag(targetHit.transform))
+                    {
+                        activeDraggingDrawer = targetDrawer;
+                    }
+                }
             }
         }
 
