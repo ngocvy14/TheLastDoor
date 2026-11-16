@@ -37,6 +37,20 @@ public class Interactor : MonoBehaviour
     [Tooltip("Text UI hiển thị thông báo phản hồi (ví dụ: Đã nhặt chìa khóa!).")]
     public UnityEngine.UI.Text feedbackText;
 
+    [Header("Reticle UI (Tùy chọn)")]
+    [Tooltip("Image tâm ngắm ở giữa màn hình. Nếu để trống, reticle được vẽ bằng OnGUI.")]
+    public UnityEngine.UI.Image reticleImage;
+
+    [Tooltip("Icon tâm tròn khi không nhìn vào vật thể tương tác.")]
+    public Sprite dotIcon;
+
+    [Tooltip("Icon bàn tay khi nhìn vào vật thể tương tác.")]
+    public Sprite handIcon;
+
+    [Tooltip("Kích thước reticle tính bằng pixel.")]
+    [Min(1f)]
+    public float reticleSize = 24f;
+
     [Header("OnGUI HUD Tự Động (Tiện lợi không cần Canvas)")]
     [Tooltip("Tự động vẽ tâm ngắm và chữ gợi ý/thông báo lên màn hình nếu chưa gắn Canvas.")]
     public bool useOnGui = true;
@@ -47,7 +61,7 @@ public class Interactor : MonoBehaviour
     private float feedbackTimer = 0f;
     private CoasterSlot[] coasterSlots = System.Array.Empty<CoasterSlot>();
     private GameObject heldPuzzle;
-    private DragAnimationDrawer activeDraggingDrawer = null;
+    private bool isLookingAtInteractable;
 
     void Awake()
     {
@@ -82,6 +96,7 @@ public class Interactor : MonoBehaviour
     void Update()
     {
         currentPrompt = string.Empty;
+        isLookingAtInteractable = false;
 
         // Tự động tìm lại Camera hoặc Inventory nếu chưa có
         if (playerCamera == null)
@@ -111,16 +126,7 @@ public class Interactor : MonoBehaviour
         }
 
         // ƯU TIÊN 0: Nếu đang giữ chuột kéo ngăn kéo, tiếp tục xử lý kéo ngăn kéo
-        if (activeDraggingDrawer != null && activeDraggingDrawer.IsDragging)
-        {
-            activeDraggingDrawer.UpdateDrag();
-            currentPrompt = activeDraggingDrawer.promptText;
 
-            if (!activeDraggingDrawer.IsDragging)
-            {
-                activeDraggingDrawer = null;
-            }
-        }
         else
         {
             // Tạo tia Ray từ tâm màn hình Camera
@@ -135,11 +141,11 @@ public class Interactor : MonoBehaviour
             }
 
             KeyItem targetKeyItem = null;
+            DraggableChair targetChair = null;
             DoorScript.Door targetDoor = null;
             ChestInteraction targetChest = null;
             CoasterSlot targetPuzzleSlot = null;
             CoasterSlot targetCoasterSlot = null;
-            DragAnimationDrawer targetDrawer = null;
             RaycastHit targetHit = default;
 
             // BƯỚC 1: Bắn tia RaycastAll từ tâm màn hình (tìm vật thể tương tác trên bề mặt bàn/sàn)
@@ -155,6 +161,15 @@ public class Interactor : MonoBehaviour
                                     ?? h.transform.GetComponentInParent<KeyItem>() 
                                     ?? h.transform.GetComponentInChildren<KeyItem>()
                                     ?? h.transform.gameObject.AddComponent<KeyItem>();
+                    targetHit = h;
+                    break;
+                }
+
+                DraggableChair chair = h.transform.GetComponent<DraggableChair>()
+                                       ?? h.transform.GetComponentInParent<DraggableChair>();
+                if (chair != null)
+                {
+                    targetChair = chair;
                     targetHit = h;
                     break;
                 }
@@ -194,19 +209,12 @@ public class Interactor : MonoBehaviour
                     break;
                 }
 
-                DragAnimationDrawer drawer = h.transform.GetComponent<DragAnimationDrawer>() 
-                                             ?? h.transform.GetComponentInParent<DragAnimationDrawer>();
-                if (drawer != null)
-                {
-                    targetDrawer = drawer;
-                    targetHit = h;
-                    break;
-                }
             }
 
             // BƯỚC 2: Nếu tâm ngắm trúng vào lỗ tròn/khe hẹp của chìa khóa, dùng SphereCast nhỏ (5cm) hỗ trợ
             if (targetKeyItem == null && targetPuzzleSlot == null && targetDoor == null
-                && targetChest == null && targetCoasterSlot == null && targetDrawer == null && aimAssistRadius > 0.005f)
+                && targetChair == null && targetChest == null && targetCoasterSlot == null
+                && aimAssistRadius > 0.005f)
             {
                 RaycastHit[] sphereHits = Physics.SphereCastAll(ray, aimAssistRadius, interactDistance, interactLayer, QueryTriggerInteraction.Collide);
                 System.Array.Sort(sphereHits, (a, b) => a.distance.CompareTo(b.distance));
@@ -219,6 +227,15 @@ public class Interactor : MonoBehaviour
                                         ?? sh.transform.GetComponentInParent<KeyItem>() 
                                         ?? sh.transform.GetComponentInChildren<KeyItem>()
                                         ?? sh.transform.gameObject.AddComponent<KeyItem>();
+                        targetHit = sh;
+                        break;
+                    }
+
+                    DraggableChair chair = sh.transform.GetComponent<DraggableChair>()
+                                           ?? sh.transform.GetComponentInParent<DraggableChair>();
+                    if (chair != null)
+                    {
+                        targetChair = chair;
                         targetHit = sh;
                         break;
                     }
@@ -258,21 +275,33 @@ public class Interactor : MonoBehaviour
                         break;
                     }
 
-                    DragAnimationDrawer drawer = sh.transform.GetComponent<DragAnimationDrawer>() 
-                                                 ?? sh.transform.GetComponentInParent<DragAnimationDrawer>();
-                    if (drawer != null)
-                    {
-                        targetDrawer = drawer;
-                        targetHit = sh;
-                        break;
-                    }
                 }
             }
 
+            isLookingAtInteractable =
+                (targetKeyItem != null && targetKeyItem.pickupOnInteract)
+                || (targetChair != null && targetChair.canBeDragged)
+                || targetPuzzleSlot != null
+                || targetDoor != null
+                || targetChest != null
+                || (targetCoasterSlot != null
+                    && heldPuzzle != null
+                    && targetCoasterSlot.CanPlacePuzzle(heldPuzzle));
+
             // --- XỬ LÝ TƯƠNG TÁC ---
 
-            // 1. XỬ LÝ CHÌA KHÓA (Phím F)
-            if (targetKeyItem != null && targetKeyItem.pickupOnInteract)
+            // 1. XỬ LÝ GHẾ KÉO ĐƯỢC
+            if (targetChair != null && targetChair.canBeDragged)
+            {
+                currentPrompt = "Giữ chuột trái để kéo ghế";
+
+                if (Input.GetMouseButtonDown(0))
+                {
+                    targetChair.BeginDrag(playerCamera, transform, targetHit.distance, targetHit.point);
+                }
+            }
+            // 2. XỬ LÝ CHÌA KHÓA (Phím F)
+            else if (targetKeyItem != null && targetKeyItem.pickupOnInteract)
             {
                 currentPrompt = $"[{pickupKey}] Nhặt {targetKeyItem.keyName}";
 
@@ -307,7 +336,7 @@ public class Interactor : MonoBehaviour
                     ShowFeedback("Đã đặt vật phẩm!");
                 }
             }
-            // 2. XỬ LÝ CỬA (Phím E)
+            // 3. XỬ LÝ CỬA (Phím E)
             else if (targetDoor != null)
             {
                 bool isKnob = targetHit.transform != null && targetDoor.IsKnob(targetHit.transform);
@@ -353,7 +382,7 @@ public class Interactor : MonoBehaviour
                     ShowFeedback(msg);
                 }
             }
-            // 3. XỬ LÝ RƯƠNG (Phím E)
+            // 4. XỬ LÝ RƯƠNG (Phím E)
             else if (targetChest != null)
             {
                 currentPrompt = $"[{interactKey}] Mở / Đóng rương";
@@ -376,6 +405,29 @@ public class Interactor : MonoBehaviour
             feedbackText.gameObject.SetActive(!string.IsNullOrEmpty(currentFeedback));
             feedbackText.text = currentFeedback;
         }
+
+        UpdateReticle();
+    }
+
+    private void UpdateReticle()
+    {
+        if (reticleImage == null)
+        {
+            return;
+        }
+
+        Sprite currentIcon = isLookingAtInteractable && handIcon != null
+            ? handIcon
+            : dotIcon;
+
+        reticleImage.sprite = currentIcon;
+        reticleImage.preserveAspect = true;
+        RectTransform rectTransform = reticleImage.rectTransform;
+        rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+        rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        rectTransform.anchoredPosition = Vector2.zero;
+        rectTransform.sizeDelta = Vector2.one * reticleSize;
+        reticleImage.enabled = currentIcon != null;
     }
 
     private CoasterSlot FindPuzzleSlot(Transform target)
@@ -411,12 +463,11 @@ public class Interactor : MonoBehaviour
         float centerX = Screen.width * 0.5f;
         float centerY = Screen.height * 0.5f;
 
-        // Vẽ tâm ngắm
-        GUIStyle crosshairStyle = new GUIStyle();
-        crosshairStyle.alignment = TextAnchor.MiddleCenter;
-        crosshairStyle.fontSize = 20;
-        crosshairStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
-        GUI.Label(new Rect(centerX - 10, centerY - 10, 20, 20), "+", crosshairStyle);
+        // Dùng Sprite qua Image nếu có; nếu không thì vẽ reticle bằng OnGUI.
+        if (reticleImage == null || !reticleImage.enabled)
+        {
+            DrawReticleOnGUI(centerX, centerY);
+        }
 
         // Vẽ gợi ý tương tác (Prompt)
         if (!string.IsNullOrEmpty(currentPrompt))
@@ -447,6 +498,41 @@ public class Interactor : MonoBehaviour
             GUI.Label(new Rect(centerX - 249, centerY - 84, 500, 35), currentFeedback, shadowStyle);
             GUI.Label(new Rect(centerX - 250, centerY - 85, 500, 35), currentFeedback, feedbackStyle);
         }
+    }
+
+    private void DrawReticleOnGUI(float centerX, float centerY)
+    {
+        Sprite currentIcon = isLookingAtInteractable && handIcon != null
+            ? handIcon
+            : dotIcon;
+        Rect destination = new Rect(
+            centerX - reticleSize * 0.5f,
+            centerY - reticleSize * 0.5f,
+            reticleSize,
+            reticleSize);
+
+        if (currentIcon != null)
+        {
+            Rect textureRect = currentIcon.textureRect;
+            Rect textureCoordinates = new Rect(
+                textureRect.x / currentIcon.texture.width,
+                textureRect.y / currentIcon.texture.height,
+                textureRect.width / currentIcon.texture.width,
+                textureRect.height / currentIcon.texture.height);
+            Color previousColor = GUI.color;
+            GUI.color = Color.white;
+            GUI.DrawTextureWithTexCoords(destination, currentIcon.texture, textureCoordinates, true);
+            GUI.color = previousColor;
+            return;
+        }
+
+        GUIStyle dotStyle = new GUIStyle(GUI.skin.label)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 12
+        };
+        dotStyle.normal.textColor = new Color(1f, 1f, 1f, 0.9f);
+        GUI.Label(new Rect(centerX - 8f, centerY - 8f, 16f, 16f), "•", dotStyle);
     }
 
     /// <summary>
