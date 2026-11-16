@@ -4,23 +4,26 @@ public class Crouch : MonoBehaviour
 {
     public KeyCode key = KeyCode.LeftControl;
 
-    [Header("Slow Movement")]
-    [Tooltip("Movement to slow down when crouched.")]
+    [Header("Crawl Movement")]
+    [Tooltip("Movement to slow down while crawling.")]
     public FirstPersonMovement movement;
-    [Tooltip("Movement speed when crouched.")]
-    public float movementSpeed = 2;
+    [Tooltip("Movement speed while crawling.")]
+    public float movementSpeed = 1.5f;
 
-    [Header("Low Head")]
-    [Tooltip("Head to lower when crouched.")]
+    [Header("Crawl Camera")]
+    [Tooltip("Camera to lower while crawling.")]
     public Transform headToLower;
     [HideInInspector]
     public float? defaultHeadYLocalPosition;
     public float crouchYHeadPosition = 1;
+    [Tooltip("Camera transition speed when entering or leaving crawl mode.")]
+    public float cameraTransitionSpeed = 4f;
     
     [Tooltip("Collider to lower when crouched.")]
     public CapsuleCollider colliderToLower;
     [HideInInspector]
     public float? defaultColliderHeight;
+    Vector3 defaultColliderCenter;
 
     public bool IsCrouched { get; private set; }
     public event System.Action CrouchStart, CrouchEnd;
@@ -36,76 +39,68 @@ public class Crouch : MonoBehaviour
 
     void LateUpdate()
     {
-        if (Input.GetKey(key))
+        bool toggledCrawl = Input.GetKeyDown(key);
+
+        if (toggledCrawl)
         {
-            // Enforce a low head.
-            if (headToLower)
-            {
-                // If we don't have the defaultHeadYLocalPosition, get it now.
-                if (!defaultHeadYLocalPosition.HasValue)
-                {
-                    defaultHeadYLocalPosition = headToLower.localPosition.y;
-                }
+            IsCrouched = !IsCrouched;
+            SetSpeedOverrideActive(IsCrouched);
 
-                // Lower the head.
-                headToLower.localPosition = new Vector3(headToLower.localPosition.x, crouchYHeadPosition, headToLower.localPosition.z);
-            }
-
-            // Enforce a low colliderToLower.
-            if (colliderToLower)
-            {
-                // If we don't have the defaultColliderHeight, get it now.
-                if (!defaultColliderHeight.HasValue)
-                {
-                    defaultColliderHeight = colliderToLower.height;
-                }
-
-                // Get lowering amount.
-                float loweringAmount;
-                if(defaultHeadYLocalPosition.HasValue)
-                {
-                    loweringAmount = defaultHeadYLocalPosition.Value - crouchYHeadPosition;
-                }
-                else
-                {
-                    loweringAmount = defaultColliderHeight.Value * .5f;
-                }
-
-                // Lower the colliderToLower.
-                colliderToLower.height = Mathf.Max(defaultColliderHeight.Value - loweringAmount, 0);
-                colliderToLower.center = Vector3.up * colliderToLower.height * .5f;
-            }
-
-            // Set IsCrouched state.
-            if (!IsCrouched)
-            {
-                IsCrouched = true;
-                SetSpeedOverrideActive(true);
-                CrouchStart?.Invoke();
-            }
-        }
-        else
-        {
             if (IsCrouched)
             {
-                // Rise the head back up.
-                if (headToLower)
-                {
-                    headToLower.localPosition = new Vector3(headToLower.localPosition.x, defaultHeadYLocalPosition.Value, headToLower.localPosition.z);
-                }
-
-                // Reset the colliderToLower's height.
-                if (colliderToLower)
-                {
-                    colliderToLower.height = defaultColliderHeight.Value;
-                    colliderToLower.center = Vector3.up * colliderToLower.height * .5f;
-                }
-
-                // Reset IsCrouched.
-                IsCrouched = false;
-                SetSpeedOverrideActive(false);
+                CrouchStart?.Invoke();
+            }
+            else
+            {
                 CrouchEnd?.Invoke();
             }
+        }
+
+        if (headToLower && !defaultHeadYLocalPosition.HasValue)
+        {
+            defaultHeadYLocalPosition = headToLower.localPosition.y;
+        }
+
+        if (colliderToLower && !defaultColliderHeight.HasValue)
+        {
+            defaultColliderHeight = colliderToLower.height;
+            defaultColliderCenter = colliderToLower.center;
+        }
+
+        if (IsCrouched)
+        {
+            if (colliderToLower)
+            {
+                float loweringAmount = defaultHeadYLocalPosition.HasValue
+                    ? Mathf.Max(0f, defaultHeadYLocalPosition.Value - crouchYHeadPosition)
+                    : defaultColliderHeight.Value * 0.5f;
+                float minimumHeight = colliderToLower.radius * 2f;
+                float targetHeight = Mathf.Max(defaultColliderHeight.Value - loweringAmount, minimumHeight);
+                colliderToLower.height = targetHeight;
+
+                Vector3 center = defaultColliderCenter;
+                center.y += (targetHeight - defaultColliderHeight.Value) * 0.5f;
+                colliderToLower.center = center;
+            }
+        }
+        else if (toggledCrawl)
+        {
+            if (colliderToLower)
+            {
+                colliderToLower.height = defaultColliderHeight.Value;
+                colliderToLower.center = defaultColliderCenter;
+            }
+        }
+
+        if (headToLower && defaultHeadYLocalPosition.HasValue)
+        {
+            Vector3 localPosition = headToLower.localPosition;
+            float targetY = IsCrouched ? crouchYHeadPosition : defaultHeadYLocalPosition.Value;
+            localPosition.y = Mathf.MoveTowards(
+                localPosition.y,
+                targetY,
+                Mathf.Max(0f, cameraTransitionSpeed) * Time.deltaTime);
+            headToLower.localPosition = localPosition;
         }
     }
 

@@ -362,19 +362,6 @@ public class Interactor : MonoBehaviour
                     targetChest.ToggleChest();
                 }
             }
-            // 4. XỬ LÝ NGĂN KÉO (DragAnimationDrawer - Nhấn và rê chuột trái)
-            else if (targetDrawer != null)
-            {
-                currentPrompt = targetDrawer.promptText;
-
-                if (Input.GetMouseButtonDown(0))
-                {
-                    if (targetDrawer.TryStartDrag(targetHit.transform))
-                    {
-                        activeDraggingDrawer = targetDrawer;
-                    }
-                }
-            }
         }
 
         // Cập nhật Text UI Canvas nếu có
