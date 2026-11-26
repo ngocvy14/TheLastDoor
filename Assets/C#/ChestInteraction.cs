@@ -1,39 +1,193 @@
 using UnityEngine;
+using TMPro;
 
 public class ChestInteraction : MonoBehaviour
 {
-    private Animator animator;
-    private bool isOpen = false;
+    [Header("Password UI")]
+    [SerializeField] private string correctPassword = "12345";
+    [SerializeField] private GameObject passwordPanel;
+    [SerializeField] private TMP_InputField passwordInput;
+    [SerializeField] private TMP_Text feedbackText;
 
-    void Start()
+    [Header("Reward")]
+    [SerializeField] private GameObject rewardPrefab;
+    [SerializeField] private Transform rewardSpawnPoint;
+
+    [Header("Player Controls")]
+    [Tooltip("Gán Interactor và các script di chuyển/nhìn để tạm dừng khi panel đang mở.")]
+    [SerializeField] private Behaviour[] playerControlsToDisable;
+
+    private Animator animator;
+    private bool isOpen;
+    private bool rewardSpawned;
+    private bool[] previousControlStates;
+    private CursorLockMode previousCursorLockMode;
+    private bool previousCursorVisibility;
+
+    public bool IsOpen => isOpen;
+
+    private void Awake()
     {
         animator = GetComponent<Animator>();
-    }
 
-    // Hàm gọi khi giải xong câu đố hoặc tương tác mở rương
-    public void OpenChest()
-    {
-        if (!isOpen)
+        if (passwordPanel != null)
         {
-            isOpen = true;
-            animator.SetBool("isOpen", true);
+            passwordPanel.SetActive(false);
         }
     }
 
-    // Hàm gọi khi muốn đóng rương lại
-    public void CloseChest()
+    public void OpenChest()
     {
         if (isOpen)
         {
-            isOpen = false;
+            return;
+        }
+
+        if (animator == null)
+        {
+            Debug.LogError("[ChestInteraction] Không tìm thấy Animator trên rương.", this);
+            return;
+        }
+
+        isOpen = true;
+        animator.SetBool("isOpen", true);
+    }
+
+    public void CloseChest()
+    {
+        if (!isOpen)
+        {
+            return;
+        }
+
+        isOpen = false;
+        if (animator != null)
+        {
             animator.SetBool("isOpen", false);
         }
     }
 
-    // Hàm đảo ngược trạng thái (đang đóng thành mở, đang mở thành đóng)
-    public void ToggleChest()
+    public void ShowPasswordPanel()
     {
-        isOpen = !isOpen;
-        animator.SetBool("isOpen", isOpen);
+        if (isOpen || (passwordPanel != null && passwordPanel.activeSelf))
+        {
+            return;
+        }
+
+        if (passwordPanel == null || passwordInput == null)
+        {
+            Debug.LogError("[ChestInteraction] Hãy gán Password Panel và Password Input trong Inspector.", this);
+            return;
+        }
+
+        passwordInput.text = string.Empty;
+        if (feedbackText != null)
+        {
+            feedbackText.text = string.Empty;
+        }
+
+        previousCursorLockMode = Cursor.lockState;
+        previousCursorVisibility = Cursor.visible;
+        DisablePlayerControls();
+
+        passwordPanel.SetActive(true);
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        passwordInput.Select();
+        passwordInput.ActivateInputField();
+    }
+
+    public void SubmitPassword()
+    {
+        if (passwordPanel == null || !passwordPanel.activeSelf || passwordInput == null)
+        {
+            return;
+        }
+
+        if (!string.Equals(passwordInput.text.Trim(), correctPassword, System.StringComparison.Ordinal))
+        {
+            if (feedbackText != null)
+            {
+                feedbackText.text = "Mật khẩu không đúng!";
+            }
+            return;
+        }
+
+        if (rewardPrefab == null || rewardSpawnPoint == null)
+        {
+            Debug.LogError("[ChestInteraction] Hãy gán Reward Prefab và Reward Spawn Point trong Inspector.", this);
+            if (feedbackText != null)
+            {
+                feedbackText.text = "Rương chưa được thiết lập vật phẩm.";
+            }
+            return;
+        }
+
+        if (animator == null)
+        {
+            Debug.LogError("[ChestInteraction] Không tìm thấy Animator trên rương.", this);
+            return;
+        }
+
+        OpenChest();
+        if (!rewardSpawned)
+        {
+            Instantiate(rewardPrefab, rewardSpawnPoint.position, rewardSpawnPoint.rotation);
+            rewardSpawned = true;
+        }
+
+        ClosePasswordPanel();
+    }
+
+    public void ClosePasswordPanel()
+    {
+        if (passwordPanel == null || !passwordPanel.activeSelf)
+        {
+            return;
+        }
+
+        passwordPanel.SetActive(false);
+        RestorePlayerControls();
+        Cursor.lockState = previousCursorLockMode;
+        Cursor.visible = previousCursorVisibility;
+    }
+
+    private void DisablePlayerControls()
+    {
+        if (playerControlsToDisable == null)
+        {
+            return;
+        }
+
+        previousControlStates = new bool[playerControlsToDisable.Length];
+        for (int i = 0; i < playerControlsToDisable.Length; i++)
+        {
+            Behaviour control = playerControlsToDisable[i];
+            if (control == null)
+            {
+                continue;
+            }
+
+            previousControlStates[i] = control.enabled;
+            control.enabled = false;
+        }
+    }
+
+    private void RestorePlayerControls()
+    {
+        if (playerControlsToDisable == null || previousControlStates == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < playerControlsToDisable.Length; i++)
+        {
+            if (playerControlsToDisable[i] != null)
+            {
+                playerControlsToDisable[i].enabled = previousControlStates[i];
+            }
+        }
+
+        previousControlStates = null;
     }
 }

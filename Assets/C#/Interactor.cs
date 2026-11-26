@@ -385,10 +385,12 @@ public class Interactor : MonoBehaviour
             // 4. XỬ LÝ RƯƠNG (Phím E)
             else if (targetChest != null)
             {
-                currentPrompt = $"[{interactKey}] Mở / Đóng rương";
+                currentPrompt = targetChest.IsOpen
+                    ? "Rương đã mở"
+                    : $"[{interactKey}] Nhập mật khẩu";
                 if (Input.GetKeyDown(interactKey))
                 {
-                    targetChest.ToggleChest();
+                    targetChest.ShowPasswordPanel();
                 }
             }
         }
