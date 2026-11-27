@@ -1,7 +1,7 @@
 using UnityEngine;
 using TMPro;
 
-public class ChestInteraction : MonoBehaviour
+public class ChestInteraction : MonoBehaviour, IInteractable
 {
     [Header("Password UI")]
     [SerializeField] private string correctPassword = "12345";
@@ -25,6 +25,31 @@ public class ChestInteraction : MonoBehaviour
     private bool previousCursorVisibility;
 
     public bool IsOpen => isOpen;
+
+    public bool TryGetInteraction(
+        InteractionContext context,
+        out string prompt,
+        out InteractionInputType inputType)
+    {
+        if (isOpen)
+        {
+            prompt = "Rương đã mở";
+            inputType = InteractionInputType.None;
+        }
+        else
+        {
+            prompt = "Nhập mật khẩu";
+            inputType = InteractionInputType.InteractKey;
+        }
+
+        return true;
+    }
+
+    public InteractionResult Interact(InteractionContext context)
+    {
+        ShowPasswordPanel();
+        return new InteractionResult(null);
+    }
 
     private void Awake()
     {

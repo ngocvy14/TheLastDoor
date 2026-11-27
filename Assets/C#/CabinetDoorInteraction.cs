@@ -71,14 +71,14 @@ public class CabinetDoorInteraction : MonoBehaviour, IInteractable
     }
 
     public bool TryGetInteraction(
-        Transform hitTransform,
+        InteractionContext context,
         out string prompt,
         out InteractionInputType inputType)
     {
         inputType = InteractionInputType.LeftMouse;
 
         // Tủ vẫn tương tác theo khoảng cách, không yêu cầu tâm ngắm trúng collider.
-        if (hitTransform != null)
+        if (context.HitTransform != null)
         {
             prompt = string.Empty;
             return false;
@@ -94,13 +94,14 @@ public class CabinetDoorInteraction : MonoBehaviour, IInteractable
         return true;
     }
 
-    public void Interact(Transform hitTransform)
+    public InteractionResult Interact(InteractionContext context)
     {
         if (isOpen || isOpening)
-            return;
+            return new InteractionResult(null);
 
         isOpening = true;
         PhatAmThanhMoCua();
+        return new InteractionResult(null);
     }
 
     private void CapNhatChuyenDong()

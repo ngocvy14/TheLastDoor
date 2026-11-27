@@ -1,7 +1,7 @@
 using UnityEngine;
 
 [DisallowMultipleComponent]
-public class KeyItem : MonoBehaviour
+public class KeyItem : MonoBehaviour, IInteractable
 {
     [Header("Key Info")]
     [Tooltip("Mã định danh chìa khóa (phải khớp với Required Key Id của cửa, mặc định 'keyitem' hoặc 'Key').")]
@@ -150,6 +150,30 @@ public class KeyItem : MonoBehaviour
         {
             gameObject.SetActive(false);
         }
+    }
+
+    public bool TryGetInteraction(
+        InteractionContext context,
+        out string prompt,
+        out InteractionInputType inputType)
+    {
+        prompt = string.Empty;
+        inputType = InteractionInputType.PickupKey;
+
+        if (!pickupOnInteract || isCollected)
+            return false;
+
+        prompt = $"Nhặt {keyName}";
+        return true;
+    }
+
+    public InteractionResult Interact(InteractionContext context)
+    {
+        if (!TryGetInteraction(context, out _, out _))
+            return new InteractionResult(null);
+
+        Collect(context.Inventory);
+        return new InteractionResult($"Đã nhặt {keyName}!");
     }
 
     private void OnTriggerEnter(Collider other)

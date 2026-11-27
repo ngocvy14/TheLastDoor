@@ -41,13 +41,14 @@ public class PaperPuzzleInteraction : MonoBehaviour, IInteractable
     }
 
     public bool TryGetInteraction(
-        Transform hitTransform,
+        InteractionContext context,
         out string prompt,
         out InteractionInputType inputType)
     {
         prompt = string.Empty;
         inputType = InteractionInputType.LeftMouse;
 
+        Transform hitTransform = context.HitTransform;
         if (hasCompletedPuzzle || hitTransform == null)
             return false;
 
@@ -59,15 +60,17 @@ public class PaperPuzzleInteraction : MonoBehaviour, IInteractable
         return !string.IsNullOrEmpty(prompt);
     }
 
-    public void Interact(Transform hitTransform)
+    public InteractionResult Interact(InteractionContext context)
     {
-        if (!TryGetInteraction(hitTransform, out _, out _))
-            return;
+        if (!TryGetInteraction(context, out _, out _))
+            return new InteractionResult(null);
 
         if (!hasPickedUpPaper)
             NhatGiay();
         else
             RapGiay();
+
+        return new InteractionResult(null);
     }
 
     private void NhatGiay()
