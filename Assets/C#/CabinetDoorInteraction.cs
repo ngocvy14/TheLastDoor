@@ -1,7 +1,7 @@
 using UnityEngine;
 
 [DisallowMultipleComponent]
-public class CabinetDoorInteraction : MonoBehaviour
+public class CabinetDoorInteraction : MonoBehaviour, IInteractable
 {
     [Header("Tham chiếu")]
     [Tooltip("Transform gốc của người chơi.")]
@@ -56,10 +56,9 @@ public class CabinetDoorInteraction : MonoBehaviour
         CapNhatChuyenDong();
     }
 
-    public bool TryGetInteractionPrompt(out float distance, out string prompt)
+    public bool TryGetInteractionDistance(out float distance)
     {
         distance = float.PositiveInfinity;
-        prompt = string.Empty;
 
         if (player == null || doorCollider == null || isOpen || isOpening)
             return false;
@@ -68,14 +67,34 @@ public class CabinetDoorInteraction : MonoBehaviour
         Vector3 diemGanNhat = doorCollider.ClosestPoint(player.position);
         distance = Vector3.Distance(player.position, diemGanNhat);
 
-        if (distance > interactDistance)
+        return distance <= interactDistance;
+    }
+
+    public bool TryGetInteraction(
+        Transform hitTransform,
+        out string prompt,
+        out InteractionInputType inputType)
+    {
+        inputType = InteractionInputType.LeftMouse;
+
+        // Tủ vẫn tương tác theo khoảng cách, không yêu cầu tâm ngắm trúng collider.
+        if (hitTransform != null)
+        {
+            prompt = string.Empty;
             return false;
+        }
+
+        if (!TryGetInteractionDistance(out _))
+        {
+            prompt = string.Empty;
+            return false;
+        }
 
         prompt = "Chuột trái để mở tủ";
         return true;
     }
 
-    public void Interact()
+    public void Interact(Transform hitTransform)
     {
         if (isOpen || isOpening)
             return;

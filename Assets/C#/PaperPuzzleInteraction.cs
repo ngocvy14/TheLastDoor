@@ -1,7 +1,7 @@
 using UnityEngine;
 
 [DisallowMultipleComponent]
-public class PaperPuzzleInteraction : MonoBehaviour
+public class PaperPuzzleInteraction : MonoBehaviour, IInteractable
 {
     [Header("Tham chiếu")]
     [Tooltip("Mảnh giấy người chơi có thể nhặt.")]
@@ -40,24 +40,28 @@ public class PaperPuzzleInteraction : MonoBehaviour
             audioSource = GetComponent<AudioSource>();
     }
 
-    public bool TryGetInteractionPrompt(Transform target, out string prompt)
+    public bool TryGetInteraction(
+        Transform hitTransform,
+        out string prompt,
+        out InteractionInputType inputType)
     {
         prompt = string.Empty;
+        inputType = InteractionInputType.LeftMouse;
 
-        if (hasCompletedPuzzle || target == null)
+        if (hasCompletedPuzzle || hitTransform == null)
             return false;
 
-        if (!hasPickedUpPaper && LaVatTheHoacVatTheCon(target, pickupPaper))
+        if (!hasPickedUpPaper && LaVatTheHoacVatTheCon(hitTransform, pickupPaper))
             prompt = "Chuột trái để nhặt mảnh giấy";
-        else if (hasPickedUpPaper && LaVatTheHoacVatTheCon(target, fixedPaper))
+        else if (hasPickedUpPaper && LaVatTheHoacVatTheCon(hitTransform, fixedPaper))
             prompt = "Chuột trái để ráp mảnh giấy vào";
 
         return !string.IsNullOrEmpty(prompt);
     }
 
-    public void Interact(Transform target)
+    public void Interact(Transform hitTransform)
     {
-        if (!TryGetInteractionPrompt(target, out _))
+        if (!TryGetInteraction(hitTransform, out _, out _))
             return;
 
         if (!hasPickedUpPaper)

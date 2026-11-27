@@ -70,7 +70,7 @@ public class Interactor : MonoBehaviour
         public DraggableChair chair;
         public DoorScript.Door door;
         public ChestInteraction chest;
-        public PaperPuzzleInteraction paper;
+        public IInteractable interactable;
         public CoasterSlot puzzleSlot;
         public CoasterSlot coasterSlot;
         public RaycastHit hit;
@@ -159,7 +159,7 @@ public class Interactor : MonoBehaviour
             DraggableChair targetChair = target.chair;
             DoorScript.Door targetDoor = target.door;
             ChestInteraction targetChest = target.chest;
-            PaperPuzzleInteraction targetPaper = target.paper;
+            IInteractable targetInteractable = target.interactable;
             CoasterSlot targetPuzzleSlot = target.puzzleSlot;
             CoasterSlot targetCoasterSlot = target.coasterSlot;
             RaycastHit targetHit = target.hit;
@@ -169,14 +169,14 @@ public class Interactor : MonoBehaviour
             isLookingAtInteractable =
                 (targetKeyItem != null && targetKeyItem.pickupOnInteract)
                 || (targetChair != null && targetChair.canBeDragged)
-                || targetPaper != null
+                || targetInteractable != null
                 || targetPuzzleSlot != null
                 || targetDoor != null
                 || targetChest != null
                 || (targetCabinet != null
                     && targetKeyItem == null
                     && targetChair == null
-                    && targetPaper == null
+                    && targetInteractable == null
                     && targetPuzzleSlot == null
                     && targetDoor == null
                     && targetChest == null
@@ -211,13 +211,16 @@ public class Interactor : MonoBehaviour
                 }
             }
             // Giấy dùng cùng raycast và chuột trái, còn component giấy chỉ xử lý trạng thái nhặt/ráp.
-            else if (targetPaper != null
-                     && targetPaper.TryGetInteractionPrompt(targetHit.transform, out string paperPrompt))
+            else if (targetInteractable != null
+                     && targetInteractable.TryGetInteraction(
+                         targetHit.transform,
+                         out string interactionPrompt,
+                         out InteractionInputType interactionInput))
             {
-                currentPrompt = paperPrompt;
+                currentPrompt = interactionPrompt;
 
-                if (Input.GetMouseButtonDown(0))
-                    targetPaper.Interact(targetHit.transform);
+                if (IsInteractionInputPressed(interactionInput))
+                    targetInteractable.Interact(targetHit.transform);
             }
             // Nhặt puzzle được gán cho coaster bằng phím F.
             else if (targetPuzzleSlot != null && heldPuzzle == null)
@@ -303,12 +306,12 @@ public class Interactor : MonoBehaviour
             }
             // Tủ dùng vùng khoảng cách; Interactor vẫn là nơi duy nhất đọc input và hiện prompt.
             else if (targetCabinet != null
-                     && targetCabinet.TryGetInteractionPrompt(out _, out string cabinetPrompt))
+                     && targetCabinet.TryGetInteraction(null, out string cabinetPrompt, out InteractionInputType cabinetInput))
             {
                 currentPrompt = cabinetPrompt;
 
-                if (Input.GetMouseButtonDown(0))
-                    targetCabinet.Interact();
+                if (IsInteractionInputPressed(cabinetInput))
+                    targetCabinet.Interact(null);
             }
         }
 
@@ -384,12 +387,13 @@ public class Interactor : MonoBehaviour
             return true;
         }
 
-        PaperPuzzleInteraction paper = hitTransform.GetComponent<PaperPuzzleInteraction>()
-                                       ?? hitTransform.GetComponentInParent<PaperPuzzleInteraction>()
-                                       ?? hitTransform.GetComponentInChildren<PaperPuzzleInteraction>();
-        if (paper != null && paper.TryGetInteractionPrompt(hitTransform, out _))
+        IInteractable interactable = hitTransform.GetComponent<IInteractable>()
+                                     ?? hitTransform.GetComponentInParent<IInteractable>()
+                                     ?? hitTransform.GetComponentInChildren<IInteractable>();
+        if (interactable != null
+            && interactable.TryGetInteraction(hitTransform, out _, out _))
         {
-            target.paper = paper;
+            target.interactable = interactable;
             target.hit = hit;
             return true;
         }
@@ -490,7 +494,7 @@ public class Interactor : MonoBehaviour
         {
             if (cabinet == null
                 || !cabinet.isActiveAndEnabled
-                || !cabinet.TryGetInteractionPrompt(out float distance, out _)
+                || !cabinet.TryGetInteractionDistance(out float distance)
                 || distance >= nearestDistance)
             {
                 continue;
@@ -501,6 +505,21 @@ public class Interactor : MonoBehaviour
         }
 
         return nearestCabinet;
+    }
+
+    private bool IsInteractionInputPressed(InteractionInputType inputType)
+    {
+        switch (inputType)
+        {
+            case InteractionInputType.LeftMouse:
+                return Input.GetMouseButtonDown(0);
+            case InteractionInputType.PickupKey:
+                return Input.GetKeyDown(pickupKey);
+            case InteractionInputType.InteractKey:
+                return Input.GetKeyDown(interactKey);
+            default:
+                return false;
+        }
     }
 
     public void ShowFeedback(string msg, float duration = 2.5f)
