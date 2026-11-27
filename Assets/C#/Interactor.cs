@@ -60,6 +60,7 @@ public class Interactor : MonoBehaviour
     private string currentFeedback = string.Empty;
     private float feedbackTimer = 0f;
     private CoasterSlot[] coasterSlots = System.Array.Empty<CoasterSlot>();
+    private CabinetDoorInteraction[] cabinetInteractions = System.Array.Empty<CabinetDoorInteraction>();
     private GameObject heldPuzzle;
     private bool isLookingAtInteractable;
 
@@ -67,6 +68,7 @@ public class Interactor : MonoBehaviour
     {
         FindReferences();
         coasterSlots = FindObjectsByType<CoasterSlot>(FindObjectsSortMode.None);
+        cabinetInteractions = FindObjectsByType<CabinetDoorInteraction>(FindObjectsSortMode.None);
     }
 
     void Reset()
@@ -144,6 +146,7 @@ public class Interactor : MonoBehaviour
             DraggableChair targetChair = null;
             DoorScript.Door targetDoor = null;
             ChestInteraction targetChest = null;
+            PaperPuzzleInteraction targetPaper = null;
             CoasterSlot targetPuzzleSlot = null;
             CoasterSlot targetCoasterSlot = null;
             RaycastHit targetHit = default;
@@ -161,6 +164,16 @@ public class Interactor : MonoBehaviour
                                     ?? h.transform.GetComponentInParent<KeyItem>() 
                                     ?? h.transform.GetComponentInChildren<KeyItem>()
                                     ?? h.transform.gameObject.AddComponent<KeyItem>();
+                    targetHit = h;
+                    break;
+                }
+
+                PaperPuzzleInteraction paper = h.transform.GetComponent<PaperPuzzleInteraction>()
+                                               ?? h.transform.GetComponentInParent<PaperPuzzleInteraction>()
+                                               ?? h.transform.GetComponentInChildren<PaperPuzzleInteraction>();
+                if (paper != null && paper.TryGetInteractionPrompt(h.transform, out _))
+                {
+                    targetPaper = paper;
                     targetHit = h;
                     break;
                 }
@@ -212,7 +225,7 @@ public class Interactor : MonoBehaviour
             }
 
             // BƯỚC 2: Nếu tâm ngắm trúng vào lỗ tròn/khe hẹp của chìa khóa, dùng SphereCast nhỏ (5cm) hỗ trợ
-            if (targetKeyItem == null && targetPuzzleSlot == null && targetDoor == null
+            if (targetKeyItem == null && targetPaper == null && targetPuzzleSlot == null && targetDoor == null
                 && targetChair == null && targetChest == null && targetCoasterSlot == null
                 && aimAssistRadius > 0.005f)
             {
@@ -227,6 +240,16 @@ public class Interactor : MonoBehaviour
                                         ?? sh.transform.GetComponentInParent<KeyItem>() 
                                         ?? sh.transform.GetComponentInChildren<KeyItem>()
                                         ?? sh.transform.gameObject.AddComponent<KeyItem>();
+                        targetHit = sh;
+                        break;
+                    }
+
+                    PaperPuzzleInteraction paper = sh.transform.GetComponent<PaperPuzzleInteraction>()
+                                                   ?? sh.transform.GetComponentInParent<PaperPuzzleInteraction>()
+                                                   ?? sh.transform.GetComponentInChildren<PaperPuzzleInteraction>();
+                    if (paper != null && paper.TryGetInteractionPrompt(sh.transform, out _))
+                    {
+                        targetPaper = paper;
                         targetHit = sh;
                         break;
                     }
@@ -278,12 +301,25 @@ public class Interactor : MonoBehaviour
                 }
             }
 
+            CabinetDoorInteraction targetCabinet = FindNearestCabinet();
+
             isLookingAtInteractable =
                 (targetKeyItem != null && targetKeyItem.pickupOnInteract)
                 || (targetChair != null && targetChair.canBeDragged)
+                || targetPaper != null
                 || targetPuzzleSlot != null
                 || targetDoor != null
                 || targetChest != null
+                || (targetCabinet != null
+                    && targetKeyItem == null
+                    && targetChair == null
+                    && targetPaper == null
+                    && targetPuzzleSlot == null
+                    && targetDoor == null
+                    && targetChest == null
+                    && (targetCoasterSlot == null
+                        || heldPuzzle == null
+                        || !targetCoasterSlot.CanPlacePuzzle(heldPuzzle)))
                 || (targetCoasterSlot != null
                     && heldPuzzle != null
                     && targetCoasterSlot.CanPlacePuzzle(heldPuzzle));
@@ -310,6 +346,15 @@ public class Interactor : MonoBehaviour
                     targetKeyItem.Collect(inventory);
                     ShowFeedback($"Đã nhặt {targetKeyItem.keyName}!");
                 }
+            }
+            // Giấy dùng cùng raycast và chuột trái, còn component giấy chỉ xử lý trạng thái nhặt/ráp.
+            else if (targetPaper != null
+                     && targetPaper.TryGetInteractionPrompt(targetHit.transform, out string paperPrompt))
+            {
+                currentPrompt = paperPrompt;
+
+                if (Input.GetMouseButtonDown(0))
+                    targetPaper.Interact(targetHit.transform);
             }
             // Nhặt puzzle được gán cho coaster bằng phím F.
             else if (targetPuzzleSlot != null && heldPuzzle == null)
@@ -393,6 +438,15 @@ public class Interactor : MonoBehaviour
                     targetChest.ShowPasswordPanel();
                 }
             }
+            // Tủ dùng vùng khoảng cách; Interactor vẫn là nơi duy nhất đọc input và hiện prompt.
+            else if (targetCabinet != null
+                     && targetCabinet.TryGetInteractionPrompt(out _, out string cabinetPrompt))
+            {
+                currentPrompt = cabinetPrompt;
+
+                if (Input.GetMouseButtonDown(0))
+                    targetCabinet.Interact();
+            }
         }
 
         // Cập nhật Text UI Canvas nếu có
@@ -451,6 +505,28 @@ public class Interactor : MonoBehaviour
         return null;
     }
 
+    private CabinetDoorInteraction FindNearestCabinet()
+    {
+        CabinetDoorInteraction nearestCabinet = null;
+        float nearestDistance = float.PositiveInfinity;
+
+        foreach (CabinetDoorInteraction cabinet in cabinetInteractions)
+        {
+            if (cabinet == null
+                || !cabinet.isActiveAndEnabled
+                || !cabinet.TryGetInteractionPrompt(out float distance, out _)
+                || distance >= nearestDistance)
+            {
+                continue;
+            }
+
+            nearestCabinet = cabinet;
+            nearestDistance = distance;
+        }
+
+        return nearestCabinet;
+    }
+
     public void ShowFeedback(string msg, float duration = 2.5f)
     {
         currentFeedback = msg;
@@ -472,7 +548,7 @@ public class Interactor : MonoBehaviour
         }
 
         // Vẽ gợi ý tương tác (Prompt)
-        if (!string.IsNullOrEmpty(currentPrompt))
+        if (promptText == null && !string.IsNullOrEmpty(currentPrompt))
         {
             GUIStyle promptStyle = new GUIStyle();
             promptStyle.alignment = TextAnchor.MiddleCenter;
@@ -487,7 +563,7 @@ public class Interactor : MonoBehaviour
         }
 
         // Vẽ thông báo phản hồi (Feedback)
-        if (!string.IsNullOrEmpty(currentFeedback))
+        if (feedbackText == null && !string.IsNullOrEmpty(currentFeedback))
         {
             GUIStyle feedbackStyle = new GUIStyle();
             feedbackStyle.alignment = TextAnchor.MiddleCenter;

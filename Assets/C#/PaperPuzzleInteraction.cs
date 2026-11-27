@@ -1,13 +1,9 @@
 using UnityEngine;
-using UnityEngine.UI;
 
 [DisallowMultipleComponent]
 public class PaperPuzzleInteraction : MonoBehaviour
 {
     [Header("Tham chiếu")]
-    [Tooltip("Camera nhìn của người chơi.")]
-    [SerializeField] private Camera playerCamera;
-
     [Tooltip("Mảnh giấy người chơi có thể nhặt.")]
     [SerializeField] private GameObject pickupPaper;
 
@@ -16,16 +12,6 @@ public class PaperPuzzleInteraction : MonoBehaviour
 
     [Tooltip("Mảnh giấy xuất hiện sau khi ráp thành công.")]
     [SerializeField] private GameObject placedPaper;
-
-    [Tooltip("Text UI riêng để hiện hướng dẫn tương tác.")]
-    [SerializeField] private Text promptText;
-
-    [Header("Thiết lập tương tác")]
-    [Tooltip("Khoảng cách tối đa để nhìn thấy và tương tác với giấy.")]
-    [SerializeField, Min(0.1f)] private float interactDistance = 3f;
-
-    [Tooltip("Các Layer được phép tương tác.")]
-    [SerializeField] private LayerMask interactLayers = ~0;
 
     [Header("Âm thanh giấy")]
     [Tooltip("AudioSource phát âm thanh, có thể để trống nếu chưa cần âm thanh.")]
@@ -39,12 +25,6 @@ public class PaperPuzzleInteraction : MonoBehaviour
 
     private void Awake()
     {
-        if (playerCamera == null)
-            playerCamera = Camera.main;
-
-        if (playerCamera == null)
-            Debug.LogError("[PaperPuzzleInteraction] Chưa gán Camera của người chơi.", this);
-
         if (pickupPaper == null)
             Debug.LogError("[PaperPuzzleInteraction] Chưa gán Giay_Phai_Pickup.", this);
 
@@ -53,68 +33,37 @@ public class PaperPuzzleInteraction : MonoBehaviour
 
         if (placedPaper == null)
             Debug.LogError("[PaperPuzzleInteraction] Chưa gán Giay_Phai_Placed.", this);
-
-        if (placedPaper != null)
+        else
             placedPaper.SetActive(false);
 
         if (audioSource == null)
             audioSource = GetComponent<AudioSource>();
-
-        AnPrompt();
     }
 
-    private void Update()
+    public bool TryGetInteractionPrompt(Transform target, out string prompt)
     {
-        if (hasCompletedPuzzle)
-        {
-            AnPrompt();
+        prompt = string.Empty;
+
+        if (hasCompletedPuzzle || target == null)
+            return false;
+
+        if (!hasPickedUpPaper && LaVatTheHoacVatTheCon(target, pickupPaper))
+            prompt = "Chuột trái để nhặt mảnh giấy";
+        else if (hasPickedUpPaper && LaVatTheHoacVatTheCon(target, fixedPaper))
+            prompt = "Chuột trái để ráp mảnh giấy vào";
+
+        return !string.IsNullOrEmpty(prompt);
+    }
+
+    public void Interact(Transform target)
+    {
+        if (!TryGetInteractionPrompt(target, out _))
             return;
-        }
 
-        if (playerCamera == null || pickupPaper == null
-            || fixedPaper == null || placedPaper == null)
-        {
-            AnPrompt();
-            return;
-        }
-
-        Ray ray = playerCamera.ViewportPointToRay(
-            new Vector3(0.5f, 0.5f, 0f));
-
-        if (!Physics.Raycast(
-                ray,
-                out RaycastHit hit,
-                interactDistance,
-                interactLayers,
-                QueryTriggerInteraction.Collide))
-        {
-            AnPrompt();
-            return;
-        }
-
-        // Chưa nhặt giấy: chỉ cho nhặt khi đang nhìn vào Giay_Phai_Pickup.
-        if (!hasPickedUpPaper && LaVatTheHoacVatTheCon(hit.transform, pickupPaper))
-        {
-            HienPrompt("Chuột trái để nhặt mảnh giấy");
-
-            if (Input.GetMouseButtonDown(0))
-                NhatGiay();
-
-            return;
-        }
-
-        // Đã nhặt giấy: chỉ cho ráp khi đang nhìn vào Giay_Trai.
-        if (hasPickedUpPaper && LaVatTheHoacVatTheCon(hit.transform, fixedPaper))
-        {
-            HienPrompt("Chuột trái để ráp mảnh giấy");
-
-            if (Input.GetMouseButtonDown(0))
-                RapGiay();
-
-            return;
-        }
-
-        AnPrompt();
+        if (!hasPickedUpPaper)
+            NhatGiay();
+        else
+            RapGiay();
     }
 
     private void NhatGiay()
@@ -129,7 +78,6 @@ public class PaperPuzzleInteraction : MonoBehaviour
         hasCompletedPuzzle = true;
         placedPaper.SetActive(true);
         PhatAmThanhGiay();
-        AnPrompt();
     }
 
     private void PhatAmThanhGiay()
@@ -138,24 +86,10 @@ public class PaperPuzzleInteraction : MonoBehaviour
             audioSource.PlayOneShot(paperRustleClip);
     }
 
-    private bool LaVatTheHoacVatTheCon(Transform vatCham, GameObject vatMucTieu)
+    private static bool LaVatTheHoacVatTheCon(Transform vatCham, GameObject vatMucTieu)
     {
-        return vatCham == vatMucTieu.transform
-            || vatCham.IsChildOf(vatMucTieu.transform);
-    }
-
-    private void HienPrompt(string noiDung)
-    {
-        if (promptText == null)
-            return;
-
-        promptText.text = noiDung;
-        promptText.gameObject.SetActive(true);
-    }
-
-    private void AnPrompt()
-    {
-        if (promptText != null)
-            promptText.gameObject.SetActive(false);
+        return vatMucTieu != null
+            && (vatCham == vatMucTieu.transform
+                || vatCham.IsChildOf(vatMucTieu.transform));
     }
 }

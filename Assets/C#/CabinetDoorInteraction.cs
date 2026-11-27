@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.UI;
 
 [DisallowMultipleComponent]
 public class CabinetDoorInteraction : MonoBehaviour
@@ -10,9 +9,6 @@ public class CabinetDoorInteraction : MonoBehaviour
 
     [Tooltip("Collider trên cánh tủ, dùng để đo khoảng cách.")]
     [SerializeField] private Collider doorCollider;
-
-    [Tooltip("Text UI riêng để hiện hướng dẫn.")]
-    [SerializeField] private Text promptText;
 
     [Header("Thiết lập mở cửa")]
     [Tooltip("Khoảng cách tối đa để người chơi mở tủ.")]
@@ -53,39 +49,39 @@ public class CabinetDoorInteraction : MonoBehaviour
 
         if (doorCollider == null)
             Debug.LogError("[CabinetDoorInteraction] Chưa gán Collider của cánh tủ.", this);
-
-        if (promptText != null)
-            promptText.gameObject.SetActive(false);
     }
 
     private void Update()
     {
         CapNhatChuyenDong();
+    }
+
+    public bool TryGetInteractionPrompt(out float distance, out string prompt)
+    {
+        distance = float.PositiveInfinity;
+        prompt = string.Empty;
 
         if (player == null || doorCollider == null || isOpen || isOpening)
-        {
-            AnHuongDan();
-            return;
-        }
+            return false;
 
         // Đo khoảng cách từ người chơi đến bề mặt Collider của cánh tủ.
         Vector3 diemGanNhat = doorCollider.ClosestPoint(player.position);
-        float khoangCach = Vector3.Distance(player.position, diemGanNhat);
+        distance = Vector3.Distance(player.position, diemGanNhat);
 
-        if (khoangCach > interactDistance)
-        {
-            AnHuongDan();
+        if (distance > interactDistance)
+            return false;
+
+        prompt = "Chuột trái để mở tủ";
+        return true;
+    }
+
+    public void Interact()
+    {
+        if (isOpen || isOpening)
             return;
-        }
 
-        HienHuongDan();
-
-        if (Input.GetMouseButtonDown(0))
-        {
-            isOpening = true;
-            PhatAmThanhMoCua();
-            AnHuongDan();
-        }
+        isOpening = true;
+        PhatAmThanhMoCua();
     }
 
     private void CapNhatChuyenDong()
@@ -104,21 +100,6 @@ public class CabinetDoorInteraction : MonoBehaviour
             isOpening = false;
             isOpen = true;
         }
-    }
-
-    private void HienHuongDan()
-    {
-        if (promptText == null)
-            return;
-
-        promptText.text = "Chuột trái để mở tủ";
-        promptText.gameObject.SetActive(true);
-    }
-
-    private void AnHuongDan()
-    {
-        if (promptText != null)
-            promptText.gameObject.SetActive(false);
     }
 
     private void PhatAmThanhMoCua()
