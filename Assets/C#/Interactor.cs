@@ -64,6 +64,18 @@ public class Interactor : MonoBehaviour
     private GameObject heldPuzzle;
     private bool isLookingAtInteractable;
 
+    private struct InteractionTarget
+    {
+        public KeyItem keyItem;
+        public DraggableChair chair;
+        public DoorScript.Door door;
+        public ChestInteraction chest;
+        public PaperPuzzleInteraction paper;
+        public CoasterSlot puzzleSlot;
+        public CoasterSlot coasterSlot;
+        public RaycastHit hit;
+    }
+
     void Awake()
     {
         FindReferences();
@@ -142,164 +154,15 @@ public class Interactor : MonoBehaviour
                 ray = new Ray(transform.position, transform.forward);
             }
 
-            KeyItem targetKeyItem = null;
-            DraggableChair targetChair = null;
-            DoorScript.Door targetDoor = null;
-            ChestInteraction targetChest = null;
-            PaperPuzzleInteraction targetPaper = null;
-            CoasterSlot targetPuzzleSlot = null;
-            CoasterSlot targetCoasterSlot = null;
-            RaycastHit targetHit = default;
-
-            // BƯỚC 1: Bắn tia RaycastAll từ tâm màn hình (tìm vật thể tương tác trên bề mặt bàn/sàn)
-            RaycastHit[] hits = Physics.RaycastAll(ray, interactDistance, interactLayer, QueryTriggerInteraction.Collide);
-            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-
-            foreach (var h in hits)
-            {
-                // ƯU TIÊN 1: Nhận diện chìa khóa theo Tag 'keyitem', Component hoặc Tên
-                if (IsKeyObject(h.transform))
-                {
-                    targetKeyItem = h.transform.GetComponent<KeyItem>() 
-                                    ?? h.transform.GetComponentInParent<KeyItem>() 
-                                    ?? h.transform.GetComponentInChildren<KeyItem>()
-                                    ?? h.transform.gameObject.AddComponent<KeyItem>();
-                    targetHit = h;
-                    break;
-                }
-
-                PaperPuzzleInteraction paper = h.transform.GetComponent<PaperPuzzleInteraction>()
-                                               ?? h.transform.GetComponentInParent<PaperPuzzleInteraction>()
-                                               ?? h.transform.GetComponentInChildren<PaperPuzzleInteraction>();
-                if (paper != null && paper.TryGetInteractionPrompt(h.transform, out _))
-                {
-                    targetPaper = paper;
-                    targetHit = h;
-                    break;
-                }
-
-                DraggableChair chair = h.transform.GetComponent<DraggableChair>()
-                                       ?? h.transform.GetComponentInParent<DraggableChair>();
-                if (chair != null)
-                {
-                    targetChair = chair;
-                    targetHit = h;
-                    break;
-                }
-
-                CoasterSlot puzzleSlot = heldPuzzle == null ? FindPuzzleSlot(h.transform) : null;
-                if (puzzleSlot != null)
-                {
-                    targetPuzzleSlot = puzzleSlot;
-                    targetHit = h;
-                    break;
-                }
-
-                DoorScript.Door d = h.transform.GetComponent<DoorScript.Door>() 
-                                   ?? h.transform.GetComponentInParent<DoorScript.Door>();
-                if (d != null)
-                {
-                    targetDoor = d;
-                    targetHit = h;
-                    break;
-                }
-
-                ChestInteraction c = h.transform.GetComponent<ChestInteraction>() 
-                                     ?? h.transform.GetComponentInParent<ChestInteraction>();
-                if (c != null)
-                {
-                    targetChest = c;
-                    targetHit = h;
-                    break;
-                }
-
-                CoasterSlot coasterSlot = h.transform.GetComponent<CoasterSlot>()
-                                          ?? h.transform.GetComponentInParent<CoasterSlot>();
-                if (coasterSlot != null)
-                {
-                    targetCoasterSlot = coasterSlot;
-                    targetHit = h;
-                    break;
-                }
-
-            }
-
-            // BƯỚC 2: Nếu tâm ngắm trúng vào lỗ tròn/khe hẹp của chìa khóa, dùng SphereCast nhỏ (5cm) hỗ trợ
-            if (targetKeyItem == null && targetPaper == null && targetPuzzleSlot == null && targetDoor == null
-                && targetChair == null && targetChest == null && targetCoasterSlot == null
-                && aimAssistRadius > 0.005f)
-            {
-                RaycastHit[] sphereHits = Physics.SphereCastAll(ray, aimAssistRadius, interactDistance, interactLayer, QueryTriggerInteraction.Collide);
-                System.Array.Sort(sphereHits, (a, b) => a.distance.CompareTo(b.distance));
-
-                foreach (var sh in sphereHits)
-                {
-                    if (IsKeyObject(sh.transform))
-                    {
-                        targetKeyItem = sh.transform.GetComponent<KeyItem>() 
-                                        ?? sh.transform.GetComponentInParent<KeyItem>() 
-                                        ?? sh.transform.GetComponentInChildren<KeyItem>()
-                                        ?? sh.transform.gameObject.AddComponent<KeyItem>();
-                        targetHit = sh;
-                        break;
-                    }
-
-                    PaperPuzzleInteraction paper = sh.transform.GetComponent<PaperPuzzleInteraction>()
-                                                   ?? sh.transform.GetComponentInParent<PaperPuzzleInteraction>()
-                                                   ?? sh.transform.GetComponentInChildren<PaperPuzzleInteraction>();
-                    if (paper != null && paper.TryGetInteractionPrompt(sh.transform, out _))
-                    {
-                        targetPaper = paper;
-                        targetHit = sh;
-                        break;
-                    }
-
-                    DraggableChair chair = sh.transform.GetComponent<DraggableChair>()
-                                           ?? sh.transform.GetComponentInParent<DraggableChair>();
-                    if (chair != null)
-                    {
-                        targetChair = chair;
-                        targetHit = sh;
-                        break;
-                    }
-
-                    CoasterSlot puzzleSlot = heldPuzzle == null ? FindPuzzleSlot(sh.transform) : null;
-                    if (puzzleSlot != null)
-                    {
-                        targetPuzzleSlot = puzzleSlot;
-                        targetHit = sh;
-                        break;
-                    }
-
-                    DoorScript.Door d = sh.transform.GetComponent<DoorScript.Door>() 
-                                       ?? sh.transform.GetComponentInParent<DoorScript.Door>();
-                    if (d != null)
-                    {
-                        targetDoor = d;
-                        targetHit = sh;
-                        break;
-                    }
-
-                    ChestInteraction c = sh.transform.GetComponent<ChestInteraction>() 
-                                         ?? sh.transform.GetComponentInParent<ChestInteraction>();
-                    if (c != null)
-                    {
-                        targetChest = c;
-                        targetHit = sh;
-                        break;
-                    }
-
-                    CoasterSlot coasterSlot = sh.transform.GetComponent<CoasterSlot>()
-                                              ?? sh.transform.GetComponentInParent<CoasterSlot>();
-                    if (coasterSlot != null)
-                    {
-                        targetCoasterSlot = coasterSlot;
-                        targetHit = sh;
-                        break;
-                    }
-
-                }
-            }
+            InteractionTarget target = FindTarget(ray);
+            KeyItem targetKeyItem = target.keyItem;
+            DraggableChair targetChair = target.chair;
+            DoorScript.Door targetDoor = target.door;
+            ChestInteraction targetChest = target.chest;
+            PaperPuzzleInteraction targetPaper = target.paper;
+            CoasterSlot targetPuzzleSlot = target.puzzleSlot;
+            CoasterSlot targetCoasterSlot = target.coasterSlot;
+            RaycastHit targetHit = target.hit;
 
             CabinetDoorInteraction targetCabinet = FindNearestCabinet();
 
@@ -463,6 +326,119 @@ public class Interactor : MonoBehaviour
         }
 
         UpdateReticle();
+    }
+
+    private InteractionTarget FindTarget(Ray ray)
+    {
+        RaycastHit[] hits = Physics.RaycastAll(
+            ray,
+            interactDistance,
+            interactLayer,
+            QueryTriggerInteraction.Collide);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (TryResolveHit(hit, out InteractionTarget target))
+                return target;
+        }
+
+        // Chỉ dùng SphereCast hỗ trợ khi Raycast thường không tìm thấy mục tiêu.
+        if (aimAssistRadius <= 0.005f)
+            return default;
+
+        RaycastHit[] sphereHits = Physics.SphereCastAll(
+            ray,
+            aimAssistRadius,
+            interactDistance,
+            interactLayer,
+            QueryTriggerInteraction.Collide);
+        System.Array.Sort(sphereHits, (a, b) => a.distance.CompareTo(b.distance));
+
+        foreach (RaycastHit hit in sphereHits)
+        {
+            if (TryResolveHit(hit, out InteractionTarget target))
+                return target;
+        }
+
+        return default;
+    }
+
+    private bool TryResolveHit(RaycastHit hit, out InteractionTarget target)
+    {
+        target = default;
+        Transform hitTransform = hit.transform;
+
+        // Giữ nguyên thứ tự ưu tiên tương tác hiện tại.
+        if (IsKeyObject(hitTransform))
+        {
+            target.keyItem = hitTransform.GetComponent<KeyItem>()
+                             ?? hitTransform.GetComponentInParent<KeyItem>()
+                             ?? hitTransform.GetComponentInChildren<KeyItem>()
+                             ?? hitTransform.gameObject.AddComponent<KeyItem>();
+        }
+
+        if (target.keyItem != null)
+        {
+            target.hit = hit;
+            return true;
+        }
+
+        PaperPuzzleInteraction paper = hitTransform.GetComponent<PaperPuzzleInteraction>()
+                                       ?? hitTransform.GetComponentInParent<PaperPuzzleInteraction>()
+                                       ?? hitTransform.GetComponentInChildren<PaperPuzzleInteraction>();
+        if (paper != null && paper.TryGetInteractionPrompt(hitTransform, out _))
+        {
+            target.paper = paper;
+            target.hit = hit;
+            return true;
+        }
+
+        DraggableChair chair = hitTransform.GetComponent<DraggableChair>()
+                               ?? hitTransform.GetComponentInParent<DraggableChair>();
+        if (chair != null)
+        {
+            target.chair = chair;
+            target.hit = hit;
+            return true;
+        }
+
+        CoasterSlot puzzleSlot = heldPuzzle == null ? FindPuzzleSlot(hitTransform) : null;
+        if (puzzleSlot != null)
+        {
+            target.puzzleSlot = puzzleSlot;
+            target.hit = hit;
+            return true;
+        }
+
+        DoorScript.Door door = hitTransform.GetComponent<DoorScript.Door>()
+                               ?? hitTransform.GetComponentInParent<DoorScript.Door>();
+        if (door != null)
+        {
+            target.door = door;
+            target.hit = hit;
+            return true;
+        }
+
+        ChestInteraction chest = hitTransform.GetComponent<ChestInteraction>()
+                                 ?? hitTransform.GetComponentInParent<ChestInteraction>();
+        if (chest != null)
+        {
+            target.chest = chest;
+            target.hit = hit;
+            return true;
+        }
+
+        CoasterSlot coasterSlot = hitTransform.GetComponent<CoasterSlot>()
+                                  ?? hitTransform.GetComponentInParent<CoasterSlot>();
+        if (coasterSlot != null)
+        {
+            target.coasterSlot = coasterSlot;
+            target.hit = hit;
+            return true;
+        }
+
+        return false;
     }
 
     private void UpdateReticle()
