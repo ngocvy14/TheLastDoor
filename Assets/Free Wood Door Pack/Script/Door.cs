@@ -143,7 +143,7 @@ namespace DoorScript
                     return false;
                 }
 
-                bool hasKey = (player != null && (player.HasKey(requiredKeyId) || player.HasKey("keyitem") || player.HasKey("Key") || player.hasKey));
+                bool hasKey = player != null && player.HasExactKey(requiredKeyId);
 
                 if (hasKey)
                 {

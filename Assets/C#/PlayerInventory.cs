@@ -53,6 +53,32 @@ public class PlayerInventory : MonoBehaviour
     }
 
     /// <summary>
+    /// Kiểm tra đúng mã chìa khóa. Dùng cho cửa để tránh Clef, Key và các
+    /// loại chìa khóa khác mở nhầm cửa của nhau.
+    /// </summary>
+    public bool HasExactKey(string keyId)
+    {
+        if (string.IsNullOrEmpty(keyId))
+            return false;
+
+        foreach (var storedKey in keys)
+        {
+            if (string.Equals(storedKey, keyId, System.StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        // Hỗ trợ dữ liệu inventory cũ chỉ dùng hasKey cho chìa khóa Key.
+        if (string.Equals(keyId, "Key", System.StringComparison.OrdinalIgnoreCase)
+            && hasKey
+            && keys.Count == 0)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Dùng chìa khóa
     /// </summary>
     public void UseKey(string keyId)

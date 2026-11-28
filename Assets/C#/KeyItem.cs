@@ -41,7 +41,7 @@ public class KeyItem : MonoBehaviour, IInteractable
 
     void Start()
     {
-        EnsureCollider();
+        // Không gọi lại EnsureCollider để không ghi đè BoxCollider đã chỉnh trong prefab.
     }
 
     /// <summary>
@@ -49,44 +49,16 @@ public class KeyItem : MonoBehaviour, IInteractable
     /// </summary>
     public void EnsureCollider()
     {
-        // 1. Thêm MeshCollider (convex) trực tiếp trên từng MeshFilter để bao trọn 100% hình dáng 3D
-        MeshFilter[] meshFilters = GetComponentsInChildren<MeshFilter>(true);
-        foreach (var mf in meshFilters)
+        // Chỉ tự tạo collider khi prefab chưa có collider nào.
+        // Khi đã có BoxCollider trong Inspector, không ghi đè Center/Size của nó.
+        if (GetComponent<Collider>() != null
+            || GetComponentInChildren<Collider>() != null)
         {
-            if (mf != null && mf.sharedMesh != null)
-            {
-                MeshCollider mc = mf.GetComponent<MeshCollider>();
-                if (mc == null) mc = mf.gameObject.AddComponent<MeshCollider>();
-                mc.convex = true;
-                mc.isTrigger = true;
-            }
+            return;
         }
 
-        // 2. Tính toán BoxCollider bao bọc trọn vẹn toàn bộ các Renderer của chìa khóa
-        Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
-        if (renderers.Length > 0)
-        {
-            Bounds totalBounds = renderers[0].bounds;
-            for (int i = 1; i < renderers.Length; i++)
-            {
-                totalBounds.Encapsulate(renderers[i].bounds);
-            }
-
-            BoxCollider box = GetComponent<BoxCollider>();
-            if (box == null) box = gameObject.AddComponent<BoxCollider>();
-
-            box.center = transform.InverseTransformPoint(totalBounds.center);
-
-            // Kích thước bao trọn toàn bộ chiều dài, rộng, cao của chìa khóa
-            Vector3 worldSize = totalBounds.size;
-            Vector3 scale = transform.lossyScale;
-            float sx = Mathf.Max(0.08f, worldSize.x / Mathf.Max(0.001f, Mathf.Abs(scale.x)));
-            float sy = Mathf.Max(0.06f, worldSize.y / Mathf.Max(0.001f, Mathf.Abs(scale.y)));
-            float sz = Mathf.Max(0.08f, worldSize.z / Mathf.Max(0.001f, Mathf.Abs(scale.z)));
-
-            box.size = new Vector3(sx, sy, sz);
-            box.isTrigger = true;
-        }
+        BoxCollider box = gameObject.AddComponent<BoxCollider>();
+        box.isTrigger = true;
     }
 
     void Update()

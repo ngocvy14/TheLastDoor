@@ -23,6 +23,7 @@ public class ChestInteraction : MonoBehaviour, IInteractable
     private bool[] previousControlStates;
     private CursorLockMode previousCursorLockMode;
     private bool previousCursorVisibility;
+    private GameObject existingRewardInstance;
 
     public bool IsOpen => isOpen;
 
@@ -33,8 +34,9 @@ public class ChestInteraction : MonoBehaviour, IInteractable
     {
         if (isOpen)
         {
-            prompt = "Rương đã mở";
+            prompt = string.Empty;
             inputType = InteractionInputType.None;
+            return false;
         }
         else
         {
@@ -58,6 +60,37 @@ public class ChestInteraction : MonoBehaviour, IInteractable
         if (passwordPanel != null)
         {
             passwordPanel.SetActive(false);
+        }
+
+        FindExistingReward();
+    }
+
+    private void FindExistingReward()
+    {
+        if (rewardSpawnPoint == null)
+        {
+            return;
+        }
+
+        if (rewardPrefab != null)
+        {
+            Transform[] transforms = rewardSpawnPoint.GetComponentsInChildren<Transform>(true);
+            foreach (Transform child in transforms)
+            {
+                if (child.name.StartsWith(rewardPrefab.name, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    existingRewardInstance = child.gameObject;
+                    existingRewardInstance.SetActive(false);
+                    return;
+                }
+            }
+        }
+
+        KeyItem existingKey = rewardSpawnPoint.GetComponentInChildren<KeyItem>(true);
+        if (existingKey != null)
+        {
+            existingRewardInstance = existingKey.gameObject;
+            existingRewardInstance.SetActive(false);
         }
     }
 
@@ -157,7 +190,16 @@ public class ChestInteraction : MonoBehaviour, IInteractable
         OpenChest();
         if (!rewardSpawned)
         {
-            Instantiate(rewardPrefab, rewardSpawnPoint.position, rewardSpawnPoint.rotation);
+            if (existingRewardInstance != null)
+            {
+                existingRewardInstance.transform.position = rewardSpawnPoint.position;
+                existingRewardInstance.transform.rotation = rewardSpawnPoint.rotation;
+                existingRewardInstance.SetActive(true);
+            }
+            else
+            {
+                Instantiate(rewardPrefab, rewardSpawnPoint.position, rewardSpawnPoint.rotation);
+            }
             rewardSpawned = true;
         }
 

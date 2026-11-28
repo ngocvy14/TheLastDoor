@@ -202,9 +202,7 @@ public class Interactor : MonoBehaviour
 
                 // Kiểm tra chìa khóa theo nhiều ID (giống logic trong Door.Interact)
                 bool playerHasKey = inventory != null
-                    && (inventory.HasKey(targetDoor.requiredKeyId)
-                        || inventory.HasKey("Key")
-                        || inventory.hasKey);
+                    && inventory.HasExactKey(targetDoor.requiredKeyId);
 
                 if (targetDoor.isLocked)
                 {
@@ -300,20 +298,29 @@ public class Interactor : MonoBehaviour
 
         foreach (RaycastHit hit in sphereHits)
         {
-            if (TryResolveHit(hit, out InteractionTarget target))
+            if (TryResolveHit(hit, out InteractionTarget target, false, false))
                 return target;
         }
 
         return default;
     }
 
-    private bool TryResolveHit(RaycastHit hit, out InteractionTarget target)
+    private bool TryResolveHit(
+        RaycastHit hit,
+        out InteractionTarget target,
+        bool allowDoor = true,
+        bool allowAimAssist = true)
     {
         target = default;
         Transform hitTransform = hit.transform;
         InteractionContext context = CreateInteractionContext(hitTransform);
 
         // Giữ nguyên thứ tự ưu tiên tương tác hiện tại.
+        if (!allowAimAssist && IsKeyObject(hitTransform))
+        {
+            return false;
+        }
+
         if (IsKeyObject(hitTransform))
         {
             KeyItem keyItem = hitTransform.GetComponent<KeyItem>()
@@ -360,7 +367,9 @@ public class Interactor : MonoBehaviour
 
         DoorScript.Door door = hitTransform.GetComponent<DoorScript.Door>()
                                ?? hitTransform.GetComponentInParent<DoorScript.Door>();
-        if (door != null)
+        if (allowDoor
+            && door != null
+            && door.IsKnob(hitTransform))
         {
             target.door = door;
             target.hit = hit;
@@ -590,7 +599,7 @@ public class Interactor : MonoBehaviour
 
     /// <summary>
     /// Kiểm tra xem Transform có phải là vật phẩm chìa khóa không.
-    /// Nhận diện theo Component KeyItem hoặc tên GameObject chứa "key".
+    /// Nhận diện theo Component KeyItem hoặc tên GameObject chứa "key"/"clef".
     /// KHÔNG dùng CompareTag để tránh lỗi "Tag is not defined".
     /// </summary>
     public bool IsKeyObject(Transform t)
@@ -603,10 +612,13 @@ public class Interactor : MonoBehaviour
             || t.GetComponentInChildren<KeyItem>() != null)
             return true;
 
-        // 2. Kiểm tra Tên đối tượng hoặc tên root chứa "key" (không phân biệt hoa thường)
+        // 2. Kiểm tra Tên đối tượng hoặc tên root chứa "key"/"clef"
         string objName  = t.name.ToLowerInvariant();
         string rootName = (t.root != null) ? t.root.name.ToLowerInvariant() : string.Empty;
-        if (objName.Contains("key") || rootName.Contains("key"))
+        if (objName.Contains("key")
+            || rootName.Contains("key")
+            || objName.Contains("clef")
+            || rootName.Contains("clef"))
             return true;
 
         return false;
