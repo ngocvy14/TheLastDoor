@@ -19,6 +19,10 @@ public class PuzzleCoasterSolver : MonoBehaviour
     [Tooltip("Tên state mở sách trong Animator Controller.")]
     public string openStateName = "Base Layer.Book_Open";
 
+    [Header("Reward Key")]
+    [Tooltip("Object chìa khóa sẽ được bật lên sau khi sách mở xong.")]
+    public GameObject rewardKey;
+
     [Header("Feedback (Tùy chọn)")]
     [Tooltip("Âm thanh phát ra khi giải xong câu đố.")]
     public AudioSource solveSound;
@@ -27,6 +31,8 @@ public class PuzzleCoasterSolver : MonoBehaviour
 
     private void Awake()
     {
+        PrepareRewardKey();
+
         CoasterSlot[] slots = FindObjectsByType<CoasterSlot>(FindObjectsSortMode.None);
         slot1 = slot1 != null ? slot1 : FindSlot(slots, "coaster_circus");
         slot2 = slot2 != null ? slot2 : FindSlot(slots, "coaster_circus2");
@@ -50,6 +56,27 @@ public class PuzzleCoasterSolver : MonoBehaviour
         }
     }
 
+    private void PrepareRewardKey()
+    {
+        if (rewardKey == null)
+        {
+            Debug.LogWarning("[PuzzleCoasterSolver] Chưa gán Reward Key. Hãy kéo object Key vào trường Reward Key.", this);
+            return;
+        }
+
+        KeyItem keyItem = rewardKey.GetComponent<KeyItem>()
+            ?? rewardKey.GetComponentInChildren<KeyItem>(true);
+
+        if (keyItem == null)
+        {
+            keyItem = rewardKey.AddComponent<KeyItem>();
+        }
+
+        keyItem.pickupOnInteract = true;
+        keyItem.pickupOnTrigger = false;
+        rewardKey.SetActive(false);
+    }
+
     void Update()
     {
         if (solved) return;
@@ -61,6 +88,36 @@ public class PuzzleCoasterSolver : MonoBehaviour
             solved = true;
             OnAllPuzzlesSolved();
         }
+    }
+
+    private System.Collections.IEnumerator EnableRewardKeyAfterBookOpens(
+        int openStateHash,
+        int openStateShortNameHash)
+    {
+        if (rewardKey == null)
+        {
+            yield break;
+        }
+
+        while (puzzleBookAnimator != null && puzzleBookAnimator.isActiveAndEnabled)
+        {
+            AnimatorStateInfo state = puzzleBookAnimator.GetCurrentAnimatorStateInfo(0);
+            bool isOpenState = state.fullPathHash == openStateHash
+                || state.shortNameHash == openStateShortNameHash;
+
+            if (isOpenState && state.normalizedTime >= 1f)
+            {
+                rewardKey.SetActive(true);
+                Debug.Log("[PuzzleCoasterSolver] Sách đã mở xong, đã mở khóa chìa Key.", rewardKey);
+                yield break;
+            }
+
+            yield return null;
+        }
+
+        Debug.LogError(
+            "[PuzzleCoasterSolver] Animator đã bị tắt hoặc mất trước khi state mở sách hoàn tất; chìa Key vẫn bị khóa.",
+            this);
     }
 
     private static CoasterSlot FindSlot(CoasterSlot[] slots, string objectName)
@@ -130,10 +187,12 @@ public class PuzzleCoasterSolver : MonoBehaviour
         }
         else
         {
-            int openStateHash = Animator.StringToHash(openStateName);
+            string resolvedOpenStateName = openStateName;
+            int openStateHash = Animator.StringToHash(resolvedOpenStateName);
             if (!puzzleBookAnimator.HasState(0, openStateHash)
-                && openStateName != "Book_Open")
+                && resolvedOpenStateName != "Book_Open")
             {
+                resolvedOpenStateName = "Book_Open";
                 openStateHash = Animator.StringToHash("Book_Open");
             }
 
@@ -147,8 +206,18 @@ public class PuzzleCoasterSolver : MonoBehaviour
             {
                 puzzleBookAnimator.enabled = true;
                 puzzleBookAnimator.Play(openStateHash, 0, 0f);
+                string shortStateName = resolvedOpenStateName;
+                int lastDot = shortStateName.LastIndexOf('.');
+                if (lastDot >= 0)
+                {
+                    shortStateName = shortStateName.Substring(lastDot + 1);
+                }
+
+                StartCoroutine(EnableRewardKeyAfterBookOpens(
+                    openStateHash,
+                    Animator.StringToHash(shortStateName)));
                 Debug.Log(
-                    $"[PuzzleCoasterSolver] Đã phát state mở sách '{openStateName}' trên Animator '{puzzleBookAnimator.name}' (controller: {puzzleBookAnimator.runtimeAnimatorController.name}).",
+                    $"[PuzzleCoasterSolver] Đã phát state mở sách '{resolvedOpenStateName}' trên Animator '{puzzleBookAnimator.name}' (controller: {puzzleBookAnimator.runtimeAnimatorController.name}).",
                     puzzleBookAnimator);
             }
         }
