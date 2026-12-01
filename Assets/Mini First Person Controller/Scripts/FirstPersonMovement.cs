@@ -12,6 +12,7 @@ public class FirstPersonMovement : MonoBehaviour
     public KeyCode runningKey = KeyCode.LeftShift;
 
     new Rigidbody rigidbody;
+    Interactor interactor;
     /// <summary> Functions to override movement speed. Will use the last added override. </summary>
     public List<System.Func<float>> speedOverrides = new List<System.Func<float>>();
 
@@ -21,6 +22,9 @@ public class FirstPersonMovement : MonoBehaviour
     {
         // Get the rigidbody on this.
         rigidbody = GetComponent<Rigidbody>();
+        interactor = GetComponent<Interactor>()
+                     ?? GetComponentInParent<Interactor>()
+                     ?? GetComponentInChildren<Interactor>();
     }
 
     void FixedUpdate()
@@ -38,7 +42,26 @@ public class FirstPersonMovement : MonoBehaviour
         // Get targetVelocity from input.
         Vector2 targetVelocity =new Vector2( Input.GetAxis("Horizontal") * targetMovingSpeed, Input.GetAxis("Vertical") * targetMovingSpeed);
 
-        // Apply movement.
-        rigidbody.linearVelocity = transform.rotation * new Vector3(targetVelocity.x, rigidbody.linearVelocity.y, targetVelocity.y);
+        // Avoid moving into an obstacle when the held item has reached its safe minimum distance.
+        Vector3 horizontalVelocity = transform.rotation
+            * new Vector3(targetVelocity.x, 0f, targetVelocity.y);
+
+        if (interactor != null
+            && interactor.TryGetCarryObstruction(out Vector3 obstructionNormal))
+        {
+            Vector3 horizontalNormal = Vector3.ProjectOnPlane(obstructionNormal, Vector3.up);
+            if (horizontalNormal.sqrMagnitude > 0.0001f)
+            {
+                horizontalNormal.Normalize();
+                float velocityIntoObstacle = Vector3.Dot(horizontalVelocity, horizontalNormal);
+                if (velocityIntoObstacle < 0f)
+                    horizontalVelocity -= horizontalNormal * velocityIntoObstacle;
+            }
+        }
+
+        rigidbody.linearVelocity = new Vector3(
+            horizontalVelocity.x,
+            rigidbody.linearVelocity.y,
+            horizontalVelocity.z);
     }
 }

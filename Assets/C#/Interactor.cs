@@ -62,11 +62,13 @@ public class Interactor : MonoBehaviour
     private CoasterSlot[] coasterSlots = System.Array.Empty<CoasterSlot>();
     private CabinetDoorInteraction[] cabinetInteractions = System.Array.Empty<CabinetDoorInteraction>();
     private GameObject heldPuzzle;
+    private CarryableObject heldCarryable;
     private bool isLookingAtInteractable;
 
     private struct InteractionTarget
     {
         public DraggableChair chair;
+        public CarryableObject carryable;
         public DoorScript.Door door;
         public IInteractable interactable;
         public RaycastHit hit;
@@ -82,6 +84,15 @@ public class Interactor : MonoBehaviour
     void Reset()
     {
         FindReferences();
+    }
+
+    private void OnDisable()
+    {
+        if (heldCarryable != null)
+        {
+            heldCarryable.Drop();
+            heldCarryable = null;
+        }
     }
 
     void FindReferences()
@@ -135,8 +146,24 @@ public class Interactor : MonoBehaviour
             }
         }
 
-        // Xử lý mục tiêu mỗi frame, không phụ thuộc feedback đang hiển thị.
+        if (heldCarryable != null)
         {
+            if (Input.GetMouseButtonUp(0) || !Input.GetMouseButton(0))
+            {
+                heldCarryable.Drop();
+                heldCarryable = null;
+            }
+            else
+            {
+                currentPrompt = "Nhả chuột trái để thả đồ vật";
+                isLookingAtInteractable = true;
+            }
+        }
+
+        // Không chạy các tương tác khác trong khi đang cầm đồ vật.
+        if (heldCarryable == null)
+        {
+            // Xử lý mục tiêu mỗi frame, không phụ thuộc feedback đang hiển thị.
             // Tạo tia Ray từ tâm màn hình Camera
             Ray ray;
             if (playerCamera != null)
@@ -150,6 +177,7 @@ public class Interactor : MonoBehaviour
 
             InteractionTarget target = FindTarget(ray);
             DraggableChair targetChair = target.chair;
+            CarryableObject targetCarryable = target.carryable;
             DoorScript.Door targetDoor = target.door;
             IInteractable targetInteractable = target.interactable;
             RaycastHit targetHit = target.hit;
@@ -164,6 +192,7 @@ public class Interactor : MonoBehaviour
 
             isLookingAtInteractable =
                 (targetChair != null && targetChair.canBeDragged)
+                || targetCarryable != null
                 || hasTargetInteraction
                 || targetDoor != null
                 || (targetCabinet != null
@@ -195,7 +224,15 @@ public class Interactor : MonoBehaviour
                 if (IsInteractionInputPressed(interactionInput))
                     ExecuteInteraction(targetInteractable, interactionContext);
             }
-            // 3. XỬ LÝ CỬA (Phím E)
+            // 3. XỬ LÝ ĐỒ CÓ THỂ CẦM
+            else if (targetCarryable != null)
+            {
+                currentPrompt = "Giữ chuột trái để cầm";
+
+                if (Input.GetMouseButtonDown(0) && targetCarryable.BeginCarry(playerCamera))
+                    heldCarryable = targetCarryable;
+            }
+            // 4. XỬ LÝ CỬA (Phím E)
             else if (targetDoor != null)
             {
                 bool isKnob = targetHit.transform != null && targetDoor.IsKnob(targetHit.transform);
@@ -398,6 +435,15 @@ public class Interactor : MonoBehaviour
             return true;
         }
 
+        CarryableObject carryable = hitTransform.GetComponent<CarryableObject>()
+                                    ?? hitTransform.GetComponentInParent<CarryableObject>();
+        if (carryable != null && carryable.isActiveAndEnabled)
+        {
+            target.carryable = carryable;
+            target.hit = hit;
+            return true;
+        }
+
         return false;
     }
 
@@ -481,6 +527,18 @@ public class Interactor : MonoBehaviour
     private InteractionContext CreateInteractionContext(Transform hitTransform)
     {
         return new InteractionContext(hitTransform, inventory, heldPuzzle);
+    }
+
+    public bool TryGetCarryObstruction(out Vector3 obstructionNormal)
+    {
+        if (heldCarryable != null && heldCarryable.IsMovementBlockedByObstacle)
+        {
+            obstructionNormal = heldCarryable.ObstructionNormal;
+            return true;
+        }
+
+        obstructionNormal = Vector3.zero;
+        return false;
     }
 
     private void ExecuteInteraction(IInteractable interactable, InteractionContext context)
