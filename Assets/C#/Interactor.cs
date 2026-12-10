@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 [DisallowMultipleComponent]
 public class Interactor : MonoBehaviour
@@ -47,9 +48,14 @@ public class Interactor : MonoBehaviour
     [Tooltip("Icon bàn tay khi nhìn vào vật thể tương tác.")]
     public Sprite handIcon;
 
-    [Tooltip("Kích thước reticle tính bằng pixel.")]
+    [Tooltip("Kích thước DOT khi không nhìn vào vật thể tương tác, tính bằng pixel.")]
     [Min(1f)]
-    public float reticleSize = 24f;
+    [FormerlySerializedAs("reticleSize")]
+    public float dotReticleSize = 16f;
+
+    [Tooltip("Kích thước HAND khi nhìn vào vật thể có thể tương tác, tính bằng pixel.")]
+    [Min(1f)]
+    public float handReticleSize = 32f;
 
     [Header("OnGUI HUD Tự Động (Tiện lợi không cần Canvas)")]
     [Tooltip("Tự động vẽ tâm ngắm và chữ gợi ý/thông báo lên màn hình nếu chưa gắn Canvas.")]
@@ -464,8 +470,15 @@ public class Interactor : MonoBehaviour
         rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
         rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
         rectTransform.anchoredPosition = Vector2.zero;
-        rectTransform.sizeDelta = Vector2.one * reticleSize;
+        rectTransform.sizeDelta = Vector2.one * GetCurrentReticleSize();
         reticleImage.enabled = currentIcon != null;
+    }
+
+    private float GetCurrentReticleSize()
+    {
+        return isLookingAtInteractable && handIcon != null
+            ? handReticleSize
+            : dotReticleSize;
     }
 
     private CoasterSlot FindPuzzleSlot(Transform target)
@@ -625,11 +638,12 @@ public class Interactor : MonoBehaviour
         Sprite currentIcon = isLookingAtInteractable && handIcon != null
             ? handIcon
             : dotIcon;
+        float currentReticleSize = GetCurrentReticleSize();
         Rect destination = new Rect(
-            centerX - reticleSize * 0.5f,
-            centerY - reticleSize * 0.5f,
-            reticleSize,
-            reticleSize);
+            centerX - currentReticleSize * 0.5f,
+            centerY - currentReticleSize * 0.5f,
+            currentReticleSize,
+            currentReticleSize);
 
         if (currentIcon != null)
         {
