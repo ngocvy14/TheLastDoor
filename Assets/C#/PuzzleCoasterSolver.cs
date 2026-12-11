@@ -179,6 +179,21 @@ public class PuzzleCoasterSolver : MonoBehaviour
     {
         Debug.Log("[PuzzleCoasterSolver] Tất cả puzzle đã đặt đúng vị trí! Mở PuzzleBook...");
 
+        Interactor interactor = FindFirstObjectByType<Interactor>();
+        if (interactor != null)
+        {
+            interactor.ShowActionPromptFeedback(
+                "THE BOOK IS OPEN (PICK UP THE KEY)",
+                Color.yellow,
+                5f);
+        }
+        else
+        {
+            Debug.LogWarning(
+                "[PuzzleCoasterSolver] Không tìm thấy Interactor để hiển thị thông báo hoàn thành trên Pnl_ActionPrompt.",
+                this);
+        }
+
         if (puzzleBookAnimator == null)
         {
             Debug.LogError(

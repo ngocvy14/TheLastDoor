@@ -14,7 +14,7 @@ public class KeyItem : MonoBehaviour, IInteractable
     public string keyName = "Chìa khóa";
 
     [Header("Pickup Settings")]
-    [Tooltip("Cho phép nhặt bằng cách nhìn vào và bấm phím F (hoặc phím được cài trong Interactor).")]
+    [Tooltip("Cho phép nhặt bằng cách nhìn vào và bấm chuột trái.")]
     public bool pickupOnInteract = true;
 
     [Tooltip("Cho phép nhặt tự động khi người chơi đi chạm vào (Trigger).")]
@@ -37,6 +37,18 @@ public class KeyItem : MonoBehaviour, IInteractable
     void Awake()
     {
         EnsureCollider();
+
+        Transform current = transform;
+        while (current != null)
+        {
+            if (current.name == "Key")
+            {
+                pickupOnTrigger = false;
+                break;
+            }
+
+            current = current.parent;
+        }
     }
 
     void Start()
@@ -130,12 +142,12 @@ public class KeyItem : MonoBehaviour, IInteractable
         out InteractionInputType inputType)
     {
         prompt = string.Empty;
-        inputType = InteractionInputType.PickupKey;
+        inputType = InteractionInputType.LeftMouse;
 
         if (!pickupOnInteract || isCollected)
             return false;
 
-        prompt = $"Nhặt {keyName}";
+        prompt = "TO PICK UP THE KEY";
         return true;
     }
 
@@ -145,7 +157,7 @@ public class KeyItem : MonoBehaviour, IInteractable
             return new InteractionResult(null);
 
         Collect(context.Inventory);
-        return new InteractionResult($"Đã nhặt {keyName}!");
+        return new InteractionResult("THE KEY HAS BEEN PICKED UP!");
     }
 
     private void OnTriggerEnter(Collider other)

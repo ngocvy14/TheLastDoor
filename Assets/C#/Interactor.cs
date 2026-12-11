@@ -55,6 +55,16 @@ public class Interactor : MonoBehaviour
     [Tooltip("Text UI thường trong Pnl_ActionPrompt. Chỉ gán nếu không dùng TextMeshPro.")]
     [SerializeField] private UnityEngine.UI.Text actionPromptLegacyText;
 
+    [Header("Lock Prompt UI")]
+    [Tooltip("Panel Pnl_LockPrompt; được ẩn khi bắt đầu game.")]
+    [SerializeField] private GameObject lockPromptPanel;
+
+    [Tooltip("TextMeshPro bên trong Pnl_LockPrompt.")]
+    [SerializeField] private TMP_Text lockPromptTMPText;
+
+    [Tooltip("Text UI thường trong Pnl_LockPrompt nếu không dùng TextMeshPro.")]
+    [SerializeField] private UnityEngine.UI.Text lockPromptLegacyText;
+
     [Header("Reticle UI (Tùy chọn)")]
     [Tooltip("Image tâm ngắm ở giữa màn hình. Nếu để trống, reticle được vẽ bằng OnGUI.")]
     public UnityEngine.UI.Image reticleImage;
@@ -91,8 +101,12 @@ public class Interactor : MonoBehaviour
     private string puzzleActionPrompt = string.Empty;
     private string puzzleActionFeedback = string.Empty;
     private float puzzleActionFeedbackTimer;
+    private Color puzzleActionFeedbackColor = Color.green;
     private Color actionPromptTMPDefaultColor = Color.white;
     private Color actionPromptLegacyDefaultColor = Color.white;
+    private bool isLockPromptVisible;
+    private string lockPromptMessage = string.Empty;
+    private float lockPromptFeedbackTimer;
 
     private struct InteractionTarget
     {
@@ -106,6 +120,7 @@ public class Interactor : MonoBehaviour
     void Awake()
     {
         FindReferences();
+        ResolveLockPromptReferences();
         coasterSlots = FindObjectsByType<CoasterSlot>(FindObjectsSortMode.None);
         cabinetInteractions = FindObjectsByType<CabinetDoorInteraction>(FindObjectsSortMode.None);
 
@@ -123,12 +138,56 @@ public class Interactor : MonoBehaviour
                 this);
         }
 
+        if (lockPromptPanel == null)
+        {
+            Debug.LogWarning(
+                "[Interactor] Chưa gán Pnl_LockPrompt. Kéo panel vào Lock Prompt UI trong Inspector.",
+                this);
+        }
+
+        if (lockPromptTMPText == null && lockPromptLegacyText == null)
+        {
+            Debug.LogWarning(
+                "[Interactor] Chưa gán Text trong Pnl_LockPrompt. Kéo TextMeshPro vào Lock Prompt TMP Text.",
+                this);
+        }
+
         if (actionPromptTMPText != null)
             actionPromptTMPDefaultColor = actionPromptTMPText.color;
         if (actionPromptLegacyText != null)
             actionPromptLegacyDefaultColor = actionPromptLegacyText.color;
 
+        SetLockPromptVisible(false);
+
         SetPuzzleActionPromptVisible(false);
+    }
+
+    private void ResolveLockPromptReferences()
+    {
+        if (lockPromptPanel == null)
+        {
+            Transform[] sceneTransforms = FindObjectsByType<Transform>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+
+            foreach (Transform sceneTransform in sceneTransforms)
+            {
+                if (sceneTransform.name == "Pnl_LockPrompt")
+                {
+                    lockPromptPanel = sceneTransform.gameObject;
+                    break;
+                }
+            }
+        }
+
+        if (lockPromptPanel == null)
+            return;
+
+        if (lockPromptTMPText == null)
+            lockPromptTMPText = lockPromptPanel.GetComponentInChildren<TMP_Text>(true);
+
+        if (lockPromptLegacyText == null)
+            lockPromptLegacyText = lockPromptPanel.GetComponentInChildren<UnityEngine.UI.Text>(true);
     }
 
     void Reset()
@@ -139,6 +198,7 @@ public class Interactor : MonoBehaviour
     private void OnDisable()
     {
         SetPuzzleActionPromptVisible(false);
+        SetLockPromptVisible(false);
 
         if (heldCarryable != null)
         {
@@ -175,9 +235,17 @@ public class Interactor : MonoBehaviour
                 puzzleActionFeedback = string.Empty;
         }
 
+        if (lockPromptFeedbackTimer > 0f)
+        {
+            lockPromptFeedbackTimer = Mathf.Max(0f, lockPromptFeedbackTimer - Time.deltaTime);
+            if (lockPromptFeedbackTimer <= 0f)
+                lockPromptMessage = string.Empty;
+        }
+
         currentPrompt = string.Empty;
         puzzleActionPrompt = string.Empty;
         isPuzzleActionPromptVisible = false;
+        isLockPromptVisible = false;
         isLookingAtInteractable = false;
 
         // Tự động tìm lại Camera hoặc Inventory nếu chưa có
@@ -286,7 +354,7 @@ public class Interactor : MonoBehaviour
                          out InteractionInputType interactionInput))
             {
                 currentPrompt = FormatInteractionPrompt(interactionPrompt, interactionInput);
-                if (targetInteractable is CoasterSlot)
+                if (targetInteractable is CoasterSlot || targetInteractable is KeyItem)
                 {
                     puzzleActionPrompt = currentPrompt;
                     isPuzzleActionPromptVisible = true;
@@ -316,10 +384,18 @@ public class Interactor : MonoBehaviour
                 {
                     if (isKnob)
                     {
-                        // Người chơi đang nhìn vào ổ khóa → hiện prompt rõ ràng
-                        currentPrompt = playerHasKey
-                            ? $"[{interactKey}] Dùng chìa khóa mở cửa"
-                            : $"[{interactKey}] Ổ khóa (Cần chìa khóa)";
+                        if (playerHasKey)
+                        {
+                            lockPromptFeedbackTimer = 0f;
+                            lockPromptMessage = string.Empty;
+                            currentPrompt = $"[{interactKey}] Dùng chìa khóa mở cửa";
+                        }
+                        else
+                        {
+                            currentPrompt = string.Empty;
+                            lockPromptMessage = "IT'S LOCKED";
+                            isLockPromptVisible = true;
+                        }
                     }
                     else if (targetDoor.requireKnobInteraction)
                     {
@@ -341,10 +417,33 @@ public class Interactor : MonoBehaviour
                         : $"[{interactKey}] Mở cửa";
                 }
 
+                bool canOpenDoor = !targetDoor.open
+                    && (!targetDoor.isLocked || playerHasKey)
+                    && (!targetDoor.isLocked || !targetDoor.requireKnobInteraction || isKnob);
+                if (canOpenDoor)
+                {
+                    currentPrompt = string.Empty;
+                    puzzleActionPrompt = $"PRESS [{interactKey}] TO OPEN DOOR";
+                    isPuzzleActionPromptVisible = true;
+                }
+
                 if (Input.GetKeyDown(interactKey))
                 {
-                    targetDoor.Interact(inventory, isKnob, out string msg);
-                    ShowFeedback(msg);
+                    bool opened = targetDoor.Interact(inventory, isKnob, out string msg);
+                    if (targetDoor.isLocked && !playerHasKey)
+                    {
+                        lockPromptMessage = msg;
+                        lockPromptFeedbackTimer = 2.5f;
+                        isLockPromptVisible = true;
+                    }
+                    else if (opened)
+                    {
+                        ShowActionPromptFeedback("THE DOOR IS OPEN!", Color.green);
+                    }
+                    else
+                    {
+                        ShowFeedback(msg);
+                    }
                 }
             }
             // Tủ dùng vùng khoảng cách; Interactor vẫn là nơi duy nhất đọc input và hiện prompt.
@@ -369,16 +468,23 @@ public class Interactor : MonoBehaviour
             isPuzzleActionPromptVisible = true;
         }
 
+        if (lockPromptFeedbackTimer > 0f && !string.IsNullOrEmpty(lockPromptMessage))
+        {
+            isLockPromptVisible = true;
+        }
+
         // Cập nhật Text UI Canvas nếu có
         if (promptText != null)
         {
             bool showRegularPrompt = !string.IsNullOrEmpty(currentPrompt)
-                && !isPuzzleActionPromptVisible;
+                && !isPuzzleActionPromptVisible
+                && !isLockPromptVisible;
             promptText.gameObject.SetActive(showRegularPrompt);
             promptText.text = currentPrompt;
         }
 
         UpdatePuzzleActionPromptUI();
+        UpdateLockPromptUI();
 
         if (feedbackText != null)
         {
@@ -654,16 +760,22 @@ public class Interactor : MonoBehaviour
 
         if (!string.IsNullOrEmpty(result.Feedback))
         {
-            if (interactable is CoasterSlot)
+            if (interactable is CoasterSlot || interactable is KeyItem)
             {
-                puzzleActionFeedback = result.Feedback;
-                puzzleActionFeedbackTimer = 2.5f;
+                ShowActionPromptFeedback(result.Feedback, Color.green);
             }
             else
             {
                 ShowFeedback(result.Feedback);
             }
         }
+    }
+
+    public void ShowActionPromptFeedback(string message, Color color, float duration = 2.5f)
+    {
+        puzzleActionFeedback = message;
+        puzzleActionFeedbackTimer = duration;
+        puzzleActionFeedbackColor = color;
     }
 
     private void UpdatePuzzleActionPromptUI()
@@ -678,7 +790,7 @@ public class Interactor : MonoBehaviour
             actionPromptTMPText.text = puzzleActionPrompt;
             actionPromptTMPText.gameObject.SetActive(isPuzzleActionPromptVisible);
             actionPromptTMPText.color = showSuccessFeedback
-                ? Color.green
+                ? puzzleActionFeedbackColor
                 : actionPromptTMPDefaultColor;
         }
 
@@ -687,8 +799,25 @@ public class Interactor : MonoBehaviour
             actionPromptLegacyText.text = puzzleActionPrompt;
             actionPromptLegacyText.gameObject.SetActive(isPuzzleActionPromptVisible);
             actionPromptLegacyText.color = showSuccessFeedback
-                ? Color.green
+                ? puzzleActionFeedbackColor
                 : actionPromptLegacyDefaultColor;
+        }
+    }
+
+    private void UpdateLockPromptUI()
+    {
+        SetLockPromptVisible(isLockPromptVisible);
+
+        if (lockPromptTMPText != null)
+        {
+            lockPromptTMPText.text = lockPromptMessage;
+            lockPromptTMPText.gameObject.SetActive(isLockPromptVisible);
+        }
+
+        if (lockPromptLegacyText != null)
+        {
+            lockPromptLegacyText.text = lockPromptMessage;
+            lockPromptLegacyText.gameObject.SetActive(isLockPromptVisible);
         }
     }
 
@@ -697,6 +826,14 @@ public class Interactor : MonoBehaviour
         if (actionPromptPanel != null && actionPromptPanel.activeSelf != isVisible)
         {
             actionPromptPanel.SetActive(isVisible);
+        }
+    }
+
+    private void SetLockPromptVisible(bool isVisible)
+    {
+        if (lockPromptPanel != null && lockPromptPanel.activeSelf != isVisible)
+        {
+            lockPromptPanel.SetActive(isVisible);
         }
     }
 
@@ -777,6 +914,7 @@ public class Interactor : MonoBehaviour
         // Vẽ gợi ý tương tác (Prompt)
         if (promptText == null
             && !isPuzzleActionPromptVisible
+            && !isLockPromptVisible
             && !string.IsNullOrEmpty(currentPrompt))
         {
             GUIStyle promptStyle = new GUIStyle();
