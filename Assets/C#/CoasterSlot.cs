@@ -51,16 +51,16 @@ public class CoasterSlot : MonoBehaviour, IInteractable
             && IsRequiredPuzzleOrChild(hitTransform)
             && !IsCorrectPuzzlePlaced())
         {
-            prompt = "để nhặt vật phẩm";
-            inputType = InteractionInputType.PickupKey;
+            prompt = "TO PICK UP";
+            inputType = InteractionInputType.LeftMouse;
             return true;
         }
 
         if (CanPlacePuzzle(context.HeldItem)
             && IsSlotOrChild(hitTransform))
         {
-            prompt = "để đặt vật phẩm";
-            inputType = InteractionInputType.InteractKey;
+            prompt = "TO PLACE PUZZLE";
+            inputType = InteractionInputType.LeftMouse;
             return true;
         }
 
@@ -72,13 +72,14 @@ public class CoasterSlot : MonoBehaviour, IInteractable
         if (!TryGetInteraction(context, out _, out InteractionInputType inputType))
             return new InteractionResult(null);
 
-        if (inputType == InteractionInputType.PickupKey)
-            return new InteractionResult("Đã nhặt vật phẩm!", requiredPuzzle);
+        if (inputType == InteractionInputType.LeftMouse
+            && context.HeldItem == null)
+            return new InteractionResult("THE ITEM HAS BEEN PICKED UP!", requiredPuzzle);
 
-        if (inputType == InteractionInputType.InteractKey
+        if (inputType == InteractionInputType.LeftMouse
             && TryPlacePuzzle(context.HeldItem))
         {
-            return new InteractionResult("Đã đặt vật phẩm!", null);
+            return new InteractionResult("THE ITEM HAS BEEN PLACED!", null);
         }
 
         return new InteractionResult(null);

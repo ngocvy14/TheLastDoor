@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Serialization;
+using TMPro;
 
 [DisallowMultipleComponent]
 public class Interactor : MonoBehaviour
@@ -38,6 +39,22 @@ public class Interactor : MonoBehaviour
     [Tooltip("Text UI hiển thị thông báo phản hồi (ví dụ: Đã nhặt chìa khóa!).")]
     public UnityEngine.UI.Text feedbackText;
 
+    [Tooltip("TextMeshPro hiển thị thông báo phản hồi. Gán nếu feedback dùng TextMeshPro.")]
+    [SerializeField] private TMP_Text feedbackTMPText;
+
+    [Header("Action Prompt UI")]
+    [Tooltip("Panel Pnl_ActionPrompt dùng cho prompt Puzzle và GheTuongTac1.")]
+    [SerializeField] private GameObject actionPromptPanel;
+
+    [Tooltip("DraggableChair của GheTuongTac1. Nên gán trực tiếp để nhận diện đúng ghế.")]
+    [SerializeField] private DraggableChair actionPromptChair;
+
+    [Tooltip("TextMeshPro trong Pnl_ActionPrompt. Chỉ gán nếu dùng TextMeshPro.")]
+    [SerializeField] private TMP_Text actionPromptTMPText;
+
+    [Tooltip("Text UI thường trong Pnl_ActionPrompt. Chỉ gán nếu không dùng TextMeshPro.")]
+    [SerializeField] private UnityEngine.UI.Text actionPromptLegacyText;
+
     [Header("Reticle UI (Tùy chọn)")]
     [Tooltip("Image tâm ngắm ở giữa màn hình. Nếu để trống, reticle được vẽ bằng OnGUI.")]
     public UnityEngine.UI.Image reticleImage;
@@ -70,6 +87,12 @@ public class Interactor : MonoBehaviour
     private GameObject heldPuzzle;
     private CarryableObject heldCarryable;
     private bool isLookingAtInteractable;
+    private bool isPuzzleActionPromptVisible;
+    private string puzzleActionPrompt = string.Empty;
+    private string puzzleActionFeedback = string.Empty;
+    private float puzzleActionFeedbackTimer;
+    private Color actionPromptTMPDefaultColor = Color.white;
+    private Color actionPromptLegacyDefaultColor = Color.white;
 
     private struct InteractionTarget
     {
@@ -85,6 +108,27 @@ public class Interactor : MonoBehaviour
         FindReferences();
         coasterSlots = FindObjectsByType<CoasterSlot>(FindObjectsSortMode.None);
         cabinetInteractions = FindObjectsByType<CabinetDoorInteraction>(FindObjectsSortMode.None);
+
+        if (actionPromptPanel == null)
+        {
+            Debug.LogWarning(
+                "[Interactor] Chưa gán Pnl_ActionPrompt. Kéo panel vào Action Prompt UI trong Inspector.",
+                this);
+        }
+
+        if (actionPromptTMPText == null && actionPromptLegacyText == null)
+        {
+            Debug.LogWarning(
+                "[Interactor] Chưa gán Text trong Pnl_ActionPrompt. Kéo TextMeshPro vào Action Prompt TMP Text.",
+                this);
+        }
+
+        if (actionPromptTMPText != null)
+            actionPromptTMPDefaultColor = actionPromptTMPText.color;
+        if (actionPromptLegacyText != null)
+            actionPromptLegacyDefaultColor = actionPromptLegacyText.color;
+
+        SetPuzzleActionPromptVisible(false);
     }
 
     void Reset()
@@ -94,6 +138,8 @@ public class Interactor : MonoBehaviour
 
     private void OnDisable()
     {
+        SetPuzzleActionPromptVisible(false);
+
         if (heldCarryable != null)
         {
             heldCarryable.Drop();
@@ -122,7 +168,16 @@ public class Interactor : MonoBehaviour
 
     void Update()
     {
+        if (puzzleActionFeedbackTimer > 0f)
+        {
+            puzzleActionFeedbackTimer = Mathf.Max(0f, puzzleActionFeedbackTimer - Time.deltaTime);
+            if (puzzleActionFeedbackTimer <= 0f)
+                puzzleActionFeedback = string.Empty;
+        }
+
         currentPrompt = string.Empty;
+        puzzleActionPrompt = string.Empty;
+        isPuzzleActionPromptVisible = false;
         isLookingAtInteractable = false;
 
         // Tự động tìm lại Camera hoặc Inventory nếu chưa có
@@ -211,7 +266,12 @@ public class Interactor : MonoBehaviour
             // 1. XỬ LÝ GHẾ KÉO ĐƯỢC
             if (targetChair != null && targetChair.canBeDragged)
             {
-                currentPrompt = "Giữ chuột trái để kéo ghế";
+                currentPrompt = "HOLD [LEFT CLICK] + MOVE TO DRAG CHAIR";
+                if (IsActionPromptChair(targetChair))
+                {
+                    puzzleActionPrompt = currentPrompt + "\nUSE [SPACE] TO CLIMB";
+                    isPuzzleActionPromptVisible = true;
+                }
 
                 if (Input.GetMouseButtonDown(0))
                 {
@@ -226,6 +286,11 @@ public class Interactor : MonoBehaviour
                          out InteractionInputType interactionInput))
             {
                 currentPrompt = FormatInteractionPrompt(interactionPrompt, interactionInput);
+                if (targetInteractable is CoasterSlot)
+                {
+                    puzzleActionPrompt = currentPrompt;
+                    isPuzzleActionPromptVisible = true;
+                }
 
                 if (IsInteractionInputPressed(interactionInput))
                     ExecuteInteraction(targetInteractable, interactionContext);
@@ -296,17 +361,39 @@ public class Interactor : MonoBehaviour
             }
         }
 
+        bool showPuzzleFeedback = puzzleActionFeedbackTimer > 0f
+            && !string.IsNullOrEmpty(puzzleActionFeedback);
+        if (showPuzzleFeedback)
+        {
+            puzzleActionPrompt = puzzleActionFeedback;
+            isPuzzleActionPromptVisible = true;
+        }
+
         // Cập nhật Text UI Canvas nếu có
         if (promptText != null)
         {
-            promptText.gameObject.SetActive(!string.IsNullOrEmpty(currentPrompt));
+            bool showRegularPrompt = !string.IsNullOrEmpty(currentPrompt)
+                && !isPuzzleActionPromptVisible;
+            promptText.gameObject.SetActive(showRegularPrompt);
             promptText.text = currentPrompt;
         }
 
+        UpdatePuzzleActionPromptUI();
+
         if (feedbackText != null)
         {
-            feedbackText.gameObject.SetActive(!string.IsNullOrEmpty(currentFeedback));
+            bool showFeedback = !string.IsNullOrEmpty(currentFeedback);
+            feedbackText.gameObject.SetActive(showFeedback);
             feedbackText.text = currentFeedback;
+            feedbackText.color = GetFeedbackColor();
+        }
+
+        if (feedbackTMPText != null)
+        {
+            bool showFeedback = !string.IsNullOrEmpty(currentFeedback);
+            feedbackTMPText.gameObject.SetActive(showFeedback);
+            feedbackTMPText.text = currentFeedback;
+            feedbackTMPText.color = GetFeedbackColor();
         }
 
         UpdateReticle();
@@ -566,13 +653,79 @@ public class Interactor : MonoBehaviour
         }
 
         if (!string.IsNullOrEmpty(result.Feedback))
-            ShowFeedback(result.Feedback);
+        {
+            if (interactable is CoasterSlot)
+            {
+                puzzleActionFeedback = result.Feedback;
+                puzzleActionFeedbackTimer = 2.5f;
+            }
+            else
+            {
+                ShowFeedback(result.Feedback);
+            }
+        }
+    }
+
+    private void UpdatePuzzleActionPromptUI()
+    {
+        SetPuzzleActionPromptVisible(isPuzzleActionPromptVisible);
+        bool showSuccessFeedback = puzzleActionFeedbackTimer > 0f
+            && !string.IsNullOrEmpty(puzzleActionFeedback)
+            && puzzleActionPrompt == puzzleActionFeedback;
+
+        if (actionPromptTMPText != null)
+        {
+            actionPromptTMPText.text = puzzleActionPrompt;
+            actionPromptTMPText.gameObject.SetActive(isPuzzleActionPromptVisible);
+            actionPromptTMPText.color = showSuccessFeedback
+                ? Color.green
+                : actionPromptTMPDefaultColor;
+        }
+
+        if (actionPromptLegacyText != null)
+        {
+            actionPromptLegacyText.text = puzzleActionPrompt;
+            actionPromptLegacyText.gameObject.SetActive(isPuzzleActionPromptVisible);
+            actionPromptLegacyText.color = showSuccessFeedback
+                ? Color.green
+                : actionPromptLegacyDefaultColor;
+        }
+    }
+
+    private void SetPuzzleActionPromptVisible(bool isVisible)
+    {
+        if (actionPromptPanel != null && actionPromptPanel.activeSelf != isVisible)
+        {
+            actionPromptPanel.SetActive(isVisible);
+        }
+    }
+
+    private bool IsActionPromptChair(DraggableChair chair)
+    {
+        if (chair == null)
+            return false;
+
+        if (actionPromptChair != null)
+            return chair == actionPromptChair;
+
+        Transform current = chair.transform;
+        while (current != null)
+        {
+            if (current.name == "GheTuongTac1")
+                return true;
+
+            current = current.parent;
+        }
+
+        return false;
     }
 
     private string FormatInteractionPrompt(string prompt, InteractionInputType inputType)
     {
         switch (inputType)
         {
+            case InteractionInputType.LeftMouse:
+                return $"[LEFT CLICK] {prompt}";
             case InteractionInputType.PickupKey:
                 return $"[{pickupKey}] {prompt}";
             case InteractionInputType.InteractKey:
@@ -586,7 +739,26 @@ public class Interactor : MonoBehaviour
     {
         currentFeedback = msg;
         feedbackTimer = duration;
+        Color feedbackColor = GetFeedbackColor();
+
+        if (feedbackText != null)
+        {
+            feedbackText.color = feedbackColor;
+        }
+
+        if (feedbackTMPText != null)
+        {
+            feedbackTMPText.color = feedbackColor;
+        }
+
         Debug.Log($"[Interactor] {msg}");
+    }
+
+    private Color GetFeedbackColor()
+    {
+        return currentFeedback.Contains("Đã")
+            ? Color.green
+            : new Color(1f, 0.4f, 0.4f);
     }
 
     void OnGUI()
@@ -603,7 +775,9 @@ public class Interactor : MonoBehaviour
         }
 
         // Vẽ gợi ý tương tác (Prompt)
-        if (promptText == null && !string.IsNullOrEmpty(currentPrompt))
+        if (promptText == null
+            && !isPuzzleActionPromptVisible
+            && !string.IsNullOrEmpty(currentPrompt))
         {
             GUIStyle promptStyle = new GUIStyle();
             promptStyle.alignment = TextAnchor.MiddleCenter;
@@ -618,7 +792,9 @@ public class Interactor : MonoBehaviour
         }
 
         // Vẽ thông báo phản hồi (Feedback)
-        if (feedbackText == null && !string.IsNullOrEmpty(currentFeedback))
+        if (feedbackText == null
+            && feedbackTMPText == null
+            && !string.IsNullOrEmpty(currentFeedback))
         {
             GUIStyle feedbackStyle = new GUIStyle();
             feedbackStyle.alignment = TextAnchor.MiddleCenter;
