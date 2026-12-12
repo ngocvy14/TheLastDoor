@@ -93,7 +93,6 @@ public class Interactor : MonoBehaviour
     private string currentFeedback = string.Empty;
     private float feedbackTimer = 0f;
     private CoasterSlot[] coasterSlots = System.Array.Empty<CoasterSlot>();
-    private CabinetDoorInteraction[] cabinetInteractions = System.Array.Empty<CabinetDoorInteraction>();
     private GameObject heldPuzzle;
     private CarryableObject heldCarryable;
     private bool isLookingAtInteractable;
@@ -122,7 +121,6 @@ public class Interactor : MonoBehaviour
         FindReferences();
         ResolveLockPromptReferences();
         coasterSlots = FindObjectsByType<CoasterSlot>(FindObjectsSortMode.None);
-        cabinetInteractions = FindObjectsByType<CabinetDoorInteraction>(FindObjectsSortMode.None);
 
         if (actionPromptPanel == null)
         {
@@ -228,6 +226,13 @@ public class Interactor : MonoBehaviour
 
     void Update()
     {
+        if (Time.timeScale == 0f)
+        {
+            if (reticleImage != null)
+                reticleImage.enabled = false;
+            return;
+        }
+
         if (puzzleActionFeedbackTimer > 0f)
         {
             puzzleActionFeedbackTimer = Mathf.Max(0f, puzzleActionFeedbackTimer - Time.deltaTime);
@@ -312,7 +317,6 @@ public class Interactor : MonoBehaviour
             RaycastHit targetHit = target.hit;
             InteractionContext interactionContext = CreateInteractionContext(targetHit.transform);
 
-            CabinetDoorInteraction targetCabinet = FindNearestCabinet();
             bool hasTargetInteraction = targetInteractable != null
                 && targetInteractable.TryGetInteraction(
                     interactionContext,
@@ -323,11 +327,7 @@ public class Interactor : MonoBehaviour
                 (targetChair != null && targetChair.canBeDragged)
                 || targetCarryable != null
                 || hasTargetInteraction
-                || targetDoor != null
-                || (targetCabinet != null
-                    && targetChair == null
-                    && !hasTargetInteraction
-                    && targetDoor == null);
+                || targetDoor != null;
 
             // --- XỬ LÝ TƯƠNG TÁC ---
 
@@ -445,18 +445,6 @@ public class Interactor : MonoBehaviour
                         ShowFeedback(msg);
                     }
                 }
-            }
-            // Tủ dùng vùng khoảng cách; Interactor vẫn là nơi duy nhất đọc input và hiện prompt.
-            else if (targetCabinet != null
-                     && targetCabinet.TryGetInteraction(
-                         CreateInteractionContext(null),
-                         out string cabinetPrompt,
-                         out InteractionInputType cabinetInput))
-            {
-                currentPrompt = FormatInteractionPrompt(cabinetPrompt, cabinetInput);
-
-                if (IsInteractionInputPressed(cabinetInput))
-                    ExecuteInteraction(targetCabinet, CreateInteractionContext(null));
             }
         }
 
@@ -693,28 +681,6 @@ public class Interactor : MonoBehaviour
         return null;
     }
 
-    private CabinetDoorInteraction FindNearestCabinet()
-    {
-        CabinetDoorInteraction nearestCabinet = null;
-        float nearestDistance = float.PositiveInfinity;
-
-        foreach (CabinetDoorInteraction cabinet in cabinetInteractions)
-        {
-            if (cabinet == null
-                || !cabinet.isActiveAndEnabled
-                || !cabinet.TryGetInteractionDistance(out float distance)
-                || distance >= nearestDistance)
-            {
-                continue;
-            }
-
-            nearestCabinet = cabinet;
-            nearestDistance = distance;
-        }
-
-        return nearestCabinet;
-    }
-
     private bool IsInteractionInputPressed(InteractionInputType inputType)
     {
         switch (inputType)
@@ -906,7 +872,7 @@ public class Interactor : MonoBehaviour
         float centerY = Screen.height * 0.5f;
 
         // Dùng Sprite qua Image nếu có; nếu không thì vẽ reticle bằng OnGUI.
-        if (reticleImage == null || !reticleImage.enabled)
+        if (Time.timeScale > 0f && (reticleImage == null || !reticleImage.enabled))
         {
             DrawReticleOnGUI(centerX, centerY);
         }
