@@ -1,13 +1,18 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.Serialization;
 using TMPro;
 
 public class ChestInteraction : MonoBehaviour, IInteractable
 {
     [Header("Password UI")]
-    [SerializeField] private string correctPassword = "12345";
+    [SerializeField] private string correctCode = "1905";
     [SerializeField] private GameObject passwordPanel;
     [SerializeField] private TMP_InputField passwordInput;
-    [SerializeField] private TMP_Text feedbackText;
+    [FormerlySerializedAs("feedbackText")]
+    [SerializeField] private TMP_Text errorMessage;
+    [SerializeField] private TMP_Text placeholderText;
+    [SerializeField, Min(0.1f)] private float placeholderBlinkSpeed = 2f;
 
     [Header("Reward")]
     [SerializeField] private GameObject rewardPrefab;
@@ -24,6 +29,7 @@ public class ChestInteraction : MonoBehaviour, IInteractable
     private CursorLockMode previousCursorLockMode;
     private bool previousCursorVisibility;
     private GameObject existingRewardInstance;
+    private Color placeholderBaseColor;
 
     public bool IsOpen => isOpen;
 
@@ -38,11 +44,8 @@ public class ChestInteraction : MonoBehaviour, IInteractable
             inputType = InteractionInputType.None;
             return false;
         }
-        else
-        {
-            prompt = "Nhập mật khẩu";
-            inputType = InteractionInputType.InteractKey;
-        }
+        prompt = "TO ENTER CHEST CODE";
+        inputType = InteractionInputType.LeftMouse;
 
         return true;
     }
@@ -62,7 +65,79 @@ public class ChestInteraction : MonoBehaviour, IInteractable
             passwordPanel.SetActive(false);
         }
 
+        if (passwordInput != null)
+        {
+            passwordInput.contentType = TMP_InputField.ContentType.IntegerNumber;
+            passwordInput.characterLimit = 4;
+            passwordInput.lineType = TMP_InputField.LineType.SingleLine;
+            passwordInput.onValueChanged.AddListener(OnPasswordValueChanged);
+
+            if (placeholderText == null)
+            {
+                placeholderText = passwordInput.placeholder as TMP_Text;
+            }
+        }
+
+        if (placeholderText != null)
+        {
+            placeholderBaseColor = placeholderText.color;
+        }
+
+        if (errorMessage != null)
+        {
+            errorMessage.gameObject.SetActive(false);
+        }
+
         FindExistingReward();
+    }
+
+    private void OnDestroy()
+    {
+        if (passwordInput != null)
+        {
+            passwordInput.onValueChanged.RemoveListener(OnPasswordValueChanged);
+        }
+    }
+
+    private void Update()
+    {
+        if (passwordPanel == null
+            || !passwordPanel.activeSelf
+            || passwordInput == null
+            || placeholderText == null)
+        {
+            return;
+        }
+
+        float alpha = string.IsNullOrEmpty(passwordInput.text)
+            ? Mathf.PingPong(Time.unscaledTime * placeholderBlinkSpeed, 1f)
+            : 0f;
+        SetPlaceholderAlpha(alpha);
+    }
+
+    private void OnPasswordValueChanged(string value)
+    {
+        if (!string.IsNullOrEmpty(value) && errorMessage != null)
+        {
+            errorMessage.gameObject.SetActive(false);
+        }
+
+        if (!string.IsNullOrEmpty(value))
+        {
+            SetPlaceholderAlpha(0f);
+        }
+    }
+
+    private void SetPlaceholderAlpha(float alpha)
+    {
+        if (placeholderText == null)
+        {
+            return;
+        }
+
+        Color color = placeholderBaseColor;
+        color.a *= alpha;
+        placeholderText.color = color;
     }
 
     private void FindExistingReward()
@@ -139,9 +214,9 @@ public class ChestInteraction : MonoBehaviour, IInteractable
         }
 
         passwordInput.text = string.Empty;
-        if (feedbackText != null)
+        if (errorMessage != null)
         {
-            feedbackText.text = string.Empty;
+            errorMessage.gameObject.SetActive(false);
         }
 
         previousCursorLockMode = Cursor.lockState;
@@ -151,8 +226,7 @@ public class ChestInteraction : MonoBehaviour, IInteractable
         passwordPanel.SetActive(true);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        passwordInput.Select();
-        passwordInput.ActivateInputField();
+        FocusPasswordInput();
     }
 
     public void SubmitPassword()
@@ -162,22 +236,28 @@ public class ChestInteraction : MonoBehaviour, IInteractable
             return;
         }
 
-        if (!string.Equals(passwordInput.text.Trim(), correctPassword, System.StringComparison.Ordinal))
+        if (!string.Equals(passwordInput.text, correctCode, System.StringComparison.Ordinal))
         {
-            if (feedbackText != null)
+            if (errorMessage != null)
             {
-                feedbackText.text = "Mật khẩu không đúng!";
+                errorMessage.text = "MẬT KHẨU KHÔNG ĐÚNG";
+                errorMessage.gameObject.SetActive(true);
             }
+
+            passwordInput.text = string.Empty;
+            FocusPasswordInput();
             return;
         }
 
-        if (rewardPrefab == null || rewardSpawnPoint == null)
+        if (rewardPrefab == null && existingRewardInstance == null)
         {
-            Debug.LogError("[ChestInteraction] Hãy gán Reward Prefab và Reward Spawn Point trong Inspector.", this);
-            if (feedbackText != null)
-            {
-                feedbackText.text = "Rương chưa được thiết lập vật phẩm.";
-            }
+            Debug.LogError("[ChestInteraction] Hãy gán Reward Prefab hoặc đặt sẵn KeyItem tại Reward Spawn Point.", this);
+            return;
+        }
+
+        if (existingRewardInstance == null && rewardSpawnPoint == null)
+        {
+            Debug.LogError("[ChestInteraction] Hãy gán Reward Spawn Point để tạo phần thưởng.", this);
             return;
         }
 
@@ -192,8 +272,12 @@ public class ChestInteraction : MonoBehaviour, IInteractable
         {
             if (existingRewardInstance != null)
             {
-                existingRewardInstance.transform.position = rewardSpawnPoint.position;
-                existingRewardInstance.transform.rotation = rewardSpawnPoint.rotation;
+                if (rewardSpawnPoint != null)
+                {
+                    existingRewardInstance.transform.position = rewardSpawnPoint.position;
+                    existingRewardInstance.transform.rotation = rewardSpawnPoint.rotation;
+                }
+
                 existingRewardInstance.SetActive(true);
             }
             else
@@ -204,6 +288,17 @@ public class ChestInteraction : MonoBehaviour, IInteractable
         }
 
         ClosePasswordPanel();
+    }
+
+    private void FocusPasswordInput()
+    {
+        if (EventSystem.current != null)
+        {
+            EventSystem.current.SetSelectedGameObject(passwordInput.gameObject);
+        }
+
+        passwordInput.Select();
+        passwordInput.ActivateInputField();
     }
 
     public void ClosePasswordPanel()
