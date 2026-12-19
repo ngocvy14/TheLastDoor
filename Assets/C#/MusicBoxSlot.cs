@@ -130,6 +130,28 @@ public class MusicBoxSlot : MonoBehaviour, IInteractable
         return new InteractionResult("CLEF PLACED. THE MUSIC BOX STARTS PLAYING.");
     }
 
+    public void ResetForReplay()
+    {
+        clefPlaced = false;
+
+        if (clefVisual != null)
+            clefVisual.SetActive(false);
+
+        if (musicBoxAnimator != null && musicBoxAnimator.runtimeAnimatorController != null)
+        {
+            musicBoxAnimator.enabled = true;
+            musicBoxAnimator.ResetTrigger(playTriggerName);
+            musicBoxAnimator.Rebind();
+            musicBoxAnimator.Update(0f);
+        }
+
+        if (finalDoor != null)
+        {
+            finalDoor.open = false;
+            finalDoor.isLocked = true;
+        }
+    }
+
     private bool HasAnimationTrigger()
     {
         if (musicBoxAnimator.runtimeAnimatorController == null)

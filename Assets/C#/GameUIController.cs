@@ -8,6 +8,12 @@ public class GameUIController : MonoBehaviour
     [SerializeField] private string mainMenuSceneName = "MainMenu";
     [SerializeField] private string gameplaySceneName = "MyScene";
 
+    [Header("Game Over Replay")]
+    [SerializeField] private Transform finny;
+    [SerializeField] private ClefPickupEffects clefPickupEffects;
+    [SerializeField] private QuaiVatSequence quaiVatSequence;
+    [SerializeField] private MusicBoxSlot musicBoxSlot;
+
     private GameObject mainMenuPanel;
     private GameObject pauseMenuPanel;
     private GameObject settingsPanel;
@@ -30,6 +36,8 @@ public class GameUIController : MonoBehaviour
         quitConfirmPanel = FindObjectInChildren("Pnl_QuitConfirm");
         gameOverPanel = FindObjectInChildren("Pnl_GameOver");
 
+        ResolveReplayReferences();
+
         musicSlider = FindSlider("Sld_Music", settingsPanel);
         sfxSlider = FindSlider("Sld_SFX", settingsPanel);
 
@@ -51,6 +59,11 @@ public class GameUIController : MonoBehaviour
 
         BindButton(quitConfirmPanel, "Btn_No", CancelQuit);
         BindButton(quitConfirmPanel, "Btn_Yes", ConfirmQuit);
+        if (!isMainMenuScene)
+        {
+            BindButton(gameOverPanel, "Btn_Yes", RestartFromGameOver);
+            BindButton(gameOverPanel, "Btn_No", ReturnToMainMenuFromGameOver);
+        }
         BindButton(settingsPanel, "Btn_Save", SaveSettings);
         BindButton(settingsPanel, "Btn_Back", DiscardSettings);
 
@@ -121,6 +134,61 @@ public class GameUIController : MonoBehaviour
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         LoadScene(gameplaySceneName);
+    }
+
+    private void RestartFromGameOver()
+    {
+        if (finny == null
+            || clefPickupEffects == null
+            || quaiVatSequence == null
+            || musicBoxSlot == null
+            || gameOverPanel == null)
+        {
+            Debug.LogError(
+                "[GameUIController] Không thể chơi lại: cần Finny, ClefPickupEffects, QuaiVatSequence, MusicBoxSlot và Pnl_GameOver trong scene.",
+                this);
+            return;
+        }
+
+        musicBoxSlot.ResetForReplay();
+
+        if (!clefPickupEffects.ResetForReplay())
+            return;
+
+        quaiVatSequence.ResetForReplay();
+
+        CharacterController characterController =
+            finny.GetComponent<CharacterController>()
+            ?? finny.GetComponentInChildren<CharacterController>();
+        bool controllerWasEnabled = characterController != null && characterController.enabled;
+
+        if (characterController != null)
+            characterController.enabled = false;
+
+        finny.SetPositionAndRotation(
+            new Vector3(-100f, 2.1f, -8f),
+            Quaternion.Euler(0f, 270f, 0f));
+
+        if (characterController != null)
+            characterController.enabled = controllerWasEnabled;
+
+        Physics.SyncTransforms();
+        gameOverPanel.SetActive(false);
+        SetPanels(false, false, false, false);
+        Time.timeScale = 1f;
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+    }
+
+    private void ReturnToMainMenuFromGameOver()
+    {
+        Time.timeScale = 1f;
+        SetCursorForMenu();
+
+        if (!CanLoadScene(mainMenuSceneName))
+            return;
+
+        LoadScene(mainMenuSceneName);
     }
 
     private void OpenPauseMenu()
@@ -308,6 +376,38 @@ public class GameUIController : MonoBehaviour
         }
 
         return null;
+    }
+
+    private void ResolveReplayReferences()
+    {
+        if (finny == null)
+        {
+            PlayerInventory inventory = FindFirstObjectByType<PlayerInventory>();
+            if (inventory != null)
+                finny = inventory.transform;
+        }
+
+        if (clefPickupEffects == null)
+            clefPickupEffects = FindFirstObjectByType<ClefPickupEffects>();
+
+        if (musicBoxSlot == null)
+            musicBoxSlot = FindFirstObjectByType<MusicBoxSlot>();
+
+        if (quaiVatSequence == null)
+        {
+            QuaiVatSequence[] sequences = FindObjectsByType<QuaiVatSequence>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+
+            foreach (QuaiVatSequence candidate in sequences)
+            {
+                if (candidate.gameObject.scene == gameObject.scene)
+                {
+                    quaiVatSequence = candidate;
+                    break;
+                }
+            }
+        }
     }
 
     private Slider FindSlider(string objectName, GameObject settingsRoot)

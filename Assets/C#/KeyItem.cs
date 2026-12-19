@@ -33,9 +33,20 @@ public class KeyItem : MonoBehaviour, IInteractable
     public float rotateSpeed = 60f;
 
     private bool isCollected = false;
+    private Transform initialParent;
+    private Vector3 initialLocalPosition;
+    private Quaternion initialLocalRotation;
+    private Vector3 initialLocalScale;
+    private bool initialTransformCaptured;
 
     void Awake()
     {
+        initialParent = transform.parent;
+        initialLocalPosition = transform.localPosition;
+        initialLocalRotation = transform.localRotation;
+        initialLocalScale = transform.localScale;
+        initialTransformCaptured = true;
+
         EnsureCollider();
 
         Transform current = transform;
@@ -49,6 +60,38 @@ public class KeyItem : MonoBehaviour, IInteractable
 
             current = current.parent;
         }
+    }
+
+    public bool ResetForReplay(PlayerInventory inventory)
+    {
+        if (destroyOnPickup)
+        {
+            Debug.LogError(
+                $"[KeyItem] '{name}' đang bật Destroy On Pickup nên không thể phục hồi sau khi nhặt. Hãy tắt tùy chọn này cho Clef.",
+                this);
+            return false;
+        }
+
+        if (inventory != null)
+        {
+            inventory.RemoveKey(keyId);
+            inventory.RemoveKey(keyItemTag);
+
+            if (!string.IsNullOrEmpty(gameObject.tag) && gameObject.tag != "Untagged")
+                inventory.RemoveKey(gameObject.tag);
+        }
+
+        if (initialTransformCaptured)
+        {
+            transform.SetParent(initialParent, false);
+            transform.localPosition = initialLocalPosition;
+            transform.localRotation = initialLocalRotation;
+            transform.localScale = initialLocalScale;
+        }
+
+        isCollected = false;
+        gameObject.SetActive(true);
+        return true;
     }
 
     void Start()

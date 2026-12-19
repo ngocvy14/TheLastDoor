@@ -91,6 +91,33 @@ public class QuaiVatSequence : MonoBehaviour
         sequence = StartCoroutine(RunSequence());
     }
 
+    public void ResetForReplay()
+    {
+        if (sequence != null)
+        {
+            StopCoroutine(sequence);
+            sequence = null;
+        }
+
+        started = false;
+        gameOver = false;
+
+        if (monsterRoot == null)
+        {
+            Debug.LogError("[QuaiVatSequence] Không thể reset vì chưa gán Monster Root.", this);
+            return;
+        }
+
+        if (!monsterRoot.gameObject.activeSelf)
+            monsterRoot.gameObject.SetActive(true);
+
+        Initialize();
+        sensor.enabled = false;
+        monsterRoot.position = StartPosition;
+        monsterRoot.rotation = Quaternion.Euler(0f, -90f, 0f);
+        SetMonsterVisible(false);
+    }
+
     private IEnumerator RunSequence()
     {
         float elapsed = 0f;

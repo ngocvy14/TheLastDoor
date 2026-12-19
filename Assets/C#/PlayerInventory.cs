@@ -34,6 +34,16 @@ public class PlayerInventory : MonoBehaviour
         Debug.Log($"[PlayerInventory] Đã nhặt chìa khóa: '{keyId}'");
     }
 
+    public void RemoveKey(string keyId)
+    {
+        if (string.IsNullOrEmpty(keyId))
+            return;
+
+        keys.RemoveAll(storedKey =>
+            string.Equals(storedKey, keyId, System.StringComparison.OrdinalIgnoreCase));
+        hasKey = keys.Count > 0;
+    }
+
     /// <summary>
     /// Kiểm tra người chơi có chìa khóa chỉ định không (hỗ trợ kiểm tra linh hoạt theo tên và tag keyitem)
     /// </summary>
