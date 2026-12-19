@@ -354,7 +354,9 @@ public class Interactor : MonoBehaviour
                          out InteractionInputType interactionInput))
             {
                 currentPrompt = FormatInteractionPrompt(interactionPrompt, interactionInput);
-                if (targetInteractable is CoasterSlot || targetInteractable is KeyItem)
+                if (targetInteractable is CoasterSlot
+                    || targetInteractable is KeyItem
+                    || targetInteractable is MusicBoxSlot)
                 {
                     puzzleActionPrompt = currentPrompt;
                     isPuzzleActionPromptVisible = true;
@@ -538,6 +540,24 @@ public class Interactor : MonoBehaviour
         target = default;
         Transform hitTransform = hit.transform;
         InteractionContext context = CreateInteractionContext(hitTransform);
+
+        MusicBoxSlot musicBoxSlot = hitTransform.GetComponent<MusicBoxSlot>()
+                                    ?? hitTransform.GetComponentInParent<MusicBoxSlot>()
+                                    ?? hitTransform.GetComponentInChildren<MusicBoxSlot>();
+        if (musicBoxSlot != null)
+        {
+            if (musicBoxSlot.TryGetInteraction(context, out _, out _))
+            {
+                target.interactable = musicBoxSlot;
+                target.hit = hit;
+                return true;
+            }
+
+            if (musicBoxSlot.IsPartOfMusicBox(hitTransform))
+            {
+                return false;
+            }
+        }
 
         // Giữ nguyên thứ tự ưu tiên tương tác hiện tại.
         if (!allowAimAssist && IsKeyObject(hitTransform))
@@ -726,7 +746,9 @@ public class Interactor : MonoBehaviour
 
         if (!string.IsNullOrEmpty(result.Feedback))
         {
-            if (interactable is CoasterSlot || interactable is KeyItem)
+            if (interactable is CoasterSlot
+                || interactable is KeyItem
+                || interactable is MusicBoxSlot)
             {
                 ShowActionPromptFeedback(result.Feedback, Color.green);
             }

@@ -78,6 +78,27 @@ public class PlayerInventory : MonoBehaviour
         return false;
     }
 
+    public bool TryConsumeExactKey(string keyId)
+    {
+        if (string.IsNullOrEmpty(keyId))
+            return false;
+
+        for (int i = 0; i < keys.Count; i++)
+        {
+            if (!string.Equals(keys[i], keyId, System.StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string consumedKey = keys[i];
+            keys.RemoveAt(i);
+            hasKey = keys.Count > 0;
+            OnKeyUsed?.Invoke(consumedKey);
+            Debug.Log($"[PlayerInventory] Đã sử dụng chìa khóa: '{consumedKey}'");
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Dùng chìa khóa
     /// </summary>
