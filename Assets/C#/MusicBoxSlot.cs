@@ -12,6 +12,9 @@ public class MusicBoxSlot : MonoBehaviour, IInteractable
     [SerializeField] private Animator musicBoxAnimator;
     [SerializeField] private string playTriggerName = "New Trigger";
 
+    [Header("Final Door")]
+    [SerializeField] private DoorScript.Door finalDoor;
+
     private bool clefPlaced;
     private bool hasValidTrigger;
 
@@ -56,6 +59,11 @@ public class MusicBoxSlot : MonoBehaviour, IInteractable
                 $"[MusicBoxSlot] Animator cần có Trigger tên '{playTriggerName}'.",
                 musicBoxAnimator);
         }
+
+        if (finalDoor == null)
+        {
+            Debug.LogError("[MusicBoxSlot] Gán Door component của FinalDoor vào Inspector.", this);
+        }
     }
 
     public bool IsPartOfMusicBox(Transform target)
@@ -78,6 +86,7 @@ public class MusicBoxSlot : MonoBehaviour, IInteractable
             || clefVisual == null
             || musicBoxAnimator == null
             || !hasValidTrigger
+            || finalDoor == null
             || context.Inventory == null
             || !context.Inventory.HasExactKey(requiredKeyId)
             || !IsPartOfMusicBox(context.HitTransform))
@@ -112,7 +121,12 @@ public class MusicBoxSlot : MonoBehaviour, IInteractable
         musicBoxAnimator.ResetTrigger(playTriggerName);
         musicBoxAnimator.SetTrigger(playTriggerName);
 
-        Debug.Log("[MusicBoxSlot] Clef placed. Music Box animation triggered.", this);
+        finalDoor.isLocked = false;
+        finalDoor.OpenDoor();
+
+        Debug.Log(
+            $"[MusicBoxSlot] Clef placed. Music Box animation triggered and '{finalDoor.name}' opened.",
+            this);
         return new InteractionResult("CLEF PLACED. THE MUSIC BOX STARTS PLAYING.");
     }
 
