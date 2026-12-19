@@ -12,6 +12,7 @@ public class ClefPickupEffects : MonoBehaviour
     [SerializeField] private GameObject blinkingLightRoot;
     [SerializeField, Min(0.05f)] private float blinkInterval = 0.2f;
     [SerializeField, Min(0.1f)] private float blinkDuration = 5f;
+    [SerializeField] private QuaiVatSequence quaiVatSequence;
 
     private PlayerInventory inventory;
     private Light[] blinkingLights;
@@ -77,6 +78,14 @@ public class ClefPickupEffects : MonoBehaviour
         }
 
         SetLights(false);
+
+        if (quaiVatSequence == null)
+        {
+            Debug.LogError("[ClefPickupEffects] Chưa gán QuaiVatSequence.", this);
+            yield break;
+        }
+
+        quaiVatSequence.BeginSequence();
     }
     private void SetLights(bool isOn)
 {

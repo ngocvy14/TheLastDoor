@@ -12,6 +12,7 @@ public class GameUIController : MonoBehaviour
     private GameObject pauseMenuPanel;
     private GameObject settingsPanel;
     private GameObject quitConfirmPanel;
+    private GameObject gameOverPanel;
     private Slider musicSlider;
     private Slider sfxSlider;
     private bool isMainMenuScene;
@@ -27,6 +28,7 @@ public class GameUIController : MonoBehaviour
         pauseMenuPanel = FindObjectInChildren("Pnl_PauseMenu");
         settingsPanel = FindObjectInChildren("Pnl_Settings");
         quitConfirmPanel = FindObjectInChildren("Pnl_QuitConfirm");
+        gameOverPanel = FindObjectInChildren("Pnl_GameOver");
 
         musicSlider = FindSlider("Sld_Music", settingsPanel);
         sfxSlider = FindSlider("Sld_SFX", settingsPanel);
@@ -60,6 +62,9 @@ public class GameUIController : MonoBehaviour
 
     private void Start()
     {
+        if (gameOverPanel != null)
+            gameOverPanel.SetActive(false);
+
         AudioVolumeSettings.Load();
         InitializeSliders();
 
@@ -77,6 +82,9 @@ public class GameUIController : MonoBehaviour
 
     private void Update()
     {
+        if (gameOverPanel != null && gameOverPanel.activeSelf)
+            return;
+
         if (!isMainMenuScene && Input.GetKeyDown(KeyCode.Escape))
         {
             if (IsAnyGameplayMenuOpen())
