@@ -53,9 +53,9 @@ public class PaperPuzzleInteraction : MonoBehaviour, IInteractable
             return false;
 
         if (!hasPickedUpPaper && LaVatTheHoacVatTheCon(hitTransform, pickupPaper))
-            prompt = "Chuột trái để nhặt mảnh giấy";
+            prompt = "TO PICK UP THE NOTE";
         else if (hasPickedUpPaper && LaVatTheHoacVatTheCon(hitTransform, fixedPaper))
-            prompt = "Chuột trái để ráp mảnh giấy vào";
+            prompt = "TO PLACE THE NOTE";
 
         return !string.IsNullOrEmpty(prompt);
     }

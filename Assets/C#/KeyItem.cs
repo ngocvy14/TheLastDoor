@@ -24,6 +24,9 @@ public class KeyItem : MonoBehaviour, IInteractable
     public bool destroyOnPickup = false;
 
     [Header("Audio")]
+    [Tooltip("AudioSource phát khi nhặt. Nên đặt trên Player hoặc object không bị tắt khi nhặt chìa.")]
+    [SerializeField] private AudioSource pickupAudioSource;
+
     [Tooltip("Âm thanh khi nhặt chìa khóa.")]
     public AudioClip pickupSound;
 
@@ -161,9 +164,13 @@ public class KeyItem : MonoBehaviour, IInteractable
 
         isCollected = true;
 
-        // Phát âm thanh tại vị trí nhặt
-        if (pickupSound != null)
+        if (pickupAudioSource != null && pickupAudioSource.clip != null)
         {
+            pickupAudioSource.Play();
+        }
+        else if (pickupSound != null)
+        {
+            // Giữ tương thích với các KeyItem vẫn dùng AudioClip cũ.
             AudioSource.PlayClipAtPoint(pickupSound, transform.position);
         }
 

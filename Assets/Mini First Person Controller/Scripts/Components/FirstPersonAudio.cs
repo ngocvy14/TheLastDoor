@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using UnityEngine;
 
 public class FirstPersonAudio : MonoBehaviour
@@ -27,10 +27,19 @@ public class FirstPersonAudio : MonoBehaviour
     [Header("Crouch")]
     public Crouch crouch;
     public AudioSource crouchStartAudio, crouchedAudio, crouchEndAudio;
+    [Tooltip("Optional sound used while moving in crouch mode.")]
+    public AudioClip crouchedSFX;
     public AudioClip[] crouchStartSFX, crouchEndSFX;
 
     AudioSource[] MovingAudios => new AudioSource[] { stepAudio, runningAudio, crouchedAudio };
 
+    void Awake()
+    {
+        if (crouchedAudio && crouchedSFX)
+        {
+            crouchedAudio.clip = crouchedSFX;
+        }
+    }
 
     void Reset()
     {
@@ -53,8 +62,8 @@ public class FirstPersonAudio : MonoBehaviour
         if (crouch)
         {
             crouchStartAudio = GetOrCreateAudioSource("Crouch Start Audio");
-            crouchStartAudio = GetOrCreateAudioSource("Crouched Audio");
-            crouchStartAudio = GetOrCreateAudioSource("Crouch End Audio");
+            crouchedAudio = GetOrCreateAudioSource("Crouched Audio");
+            crouchEndAudio = GetOrCreateAudioSource("Crouch End Audio");
         }
     }
 
