@@ -4,7 +4,7 @@ using UnityEngine;
 
 public class ObjectivePanelAutoHide : MonoBehaviour
 {
-    private const float InitialDelay = 2f;       // Đặt 0f để mới vào game hiện ngay, hoặc 2f nếu muốn đợi
+    private const float InitialDelay = 5f;       // Chờ 5 giây sau khi vào game rồi hiện phụ đề
     private const float SubtitleDuration = 3f;   // Hiện "Mommy?" trong 3 giây
     private const float DelayBetween = 2f;       // Nghỉ 2 giây sau khi tắt phụ đề
     private const float DisplayDuration = 3f;    // Hiện "Find your mommy" trong 4 giây

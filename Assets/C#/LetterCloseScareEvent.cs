@@ -27,6 +27,7 @@ public class LetterCloseScareEvent : MonoBehaviour
     private List<FadeMaterialState> fadeMaterials;
     private MaterialPropertyBlock propertyBlock;
     private bool hasTriggered;
+    private bool hasStartedWakeUpSequence;
     private bool[] previousMonsterBehaviourStates;
 
     private struct FadeMaterialState
@@ -117,6 +118,7 @@ public class LetterCloseScareEvent : MonoBehaviour
         SetMaterialAlpha(0f);
         monster.SetActive(false);
         RestoreMonsterBehaviours();
+        StartWakeUpEnding();
     }
 
     private void CacheFadeMaterials()
@@ -250,6 +252,25 @@ public class LetterCloseScareEvent : MonoBehaviour
         }
 
         previousMonsterBehaviourStates = null;
+    }
+
+    private void StartWakeUpEnding()
+    {
+        if (hasStartedWakeUpSequence)
+        {
+            return;
+        }
+
+        hasStartedWakeUpSequence = true;
+        WakeUpEnding ending = FindObjectOfType<WakeUpEnding>();
+        if (ending != null)
+        {
+            ending.StartWakeUpSequence(); // DÒNG MỚI: bắt đầu ending sau khi quái vật tan biến
+        }
+        else
+        {
+            Debug.LogWarning("[LetterCloseScareEvent] Không tìm thấy WakeUpEnding trong Scene.", this);
+        }
     }
 
     private void OnDisable()
