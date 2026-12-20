@@ -125,7 +125,7 @@ public class MusicBoxSlot : MonoBehaviour, IInteractable
         }
 
         prompt = "PLACE CLEF IN MUSIC BOX";
-        inputType = InteractionInputType.InteractKey;
+        inputType = InteractionInputType.LeftMouse;
         return true;
     }
 

@@ -75,6 +75,8 @@ public class GameUIController : MonoBehaviour
 
     private void Start()
     {
+        AudioListener.pause = false;
+
         if (gameOverPanel != null)
             gameOverPanel.SetActive(false);
 
@@ -194,6 +196,7 @@ public class GameUIController : MonoBehaviour
     private void OpenPauseMenu()
     {
         Time.timeScale = 0f;
+        AudioListener.pause = true;
         SetCursorForMenu();
         SetPanels(false, true, false, false);
     }
@@ -201,6 +204,7 @@ public class GameUIController : MonoBehaviour
     private void ResumeGame()
     {
         Time.timeScale = 1f;
+        AudioListener.pause = false;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         SetPanels(false, false, false, false);

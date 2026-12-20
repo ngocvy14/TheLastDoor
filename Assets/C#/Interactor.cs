@@ -289,7 +289,7 @@ public class Interactor : MonoBehaviour
             }
             else
             {
-                currentPrompt = "Nhả chuột trái để thả đồ vật";
+                currentPrompt = "RELEASE [LEFT CLICK] TO DROP";
                 isLookingAtInteractable = true;
             }
         }
@@ -368,7 +368,7 @@ public class Interactor : MonoBehaviour
             // 3. XỬ LÝ ĐỒ CÓ THỂ CẦM
             else if (targetCarryable != null)
             {
-                currentPrompt = "Giữ chuột trái để cầm";
+                currentPrompt = "HOLD [LEFT CLICK] TO PICK UP";
 
                 if (Input.GetMouseButtonDown(0) && targetCarryable.BeginCarry(playerCamera))
                     heldCarryable = targetCarryable;
